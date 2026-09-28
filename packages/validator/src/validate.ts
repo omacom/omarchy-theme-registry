@@ -306,7 +306,7 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 	for (const f of backgrounds.skipped)
 		r.warn(
 			'BACKGROUND_SKIPPED',
-			'Omarchy only picks up supported image/video files directly inside backgrounds/.',
+			'Omarchy only installs wallpapers directly inside backgrounds/ with a lowercase supported extension (.jpg, .png, .webp, .mp4, …).',
 			f.path
 		);
 	if (backgrounds.hasVideo)
@@ -394,13 +394,6 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 			'ICONS_THEME_UNKNOWN',
 			`icons.theme is "${iconsTheme}"; Omarchy ships Yaru variants only.`,
 			'icons.theme'
-		);
-	const keyboardRgb = (await readRootFile(opts.dir, 'keyboard.rgb'))?.trim();
-	if (keyboardRgb !== undefined && !/^[0-9a-fA-F]{6}$/.test(keyboardRgb))
-		r.warn(
-			'KEYBOARD_RGB_INVALID',
-			'keyboard.rgb should be six hex digits (e.g. ff00ff).',
-			'keyboard.rgb'
 		);
 
 	const hasUnlock = tree.rootFiles.has('unlock.png') && tree.rootFiles.has('preview-unlock.png');

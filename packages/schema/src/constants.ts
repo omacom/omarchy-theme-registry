@@ -47,27 +47,26 @@ export const INSTALL_DENIED_FILES = [
 
 /**
  * Root files a marketplace install (`omarchy theme install <name>`) checks out of a theme repo:
- * the sparse-checkout patterns in `bin/omarchy-theme-install`, which are the files Omarchy reads
- * from a theme (manual: "What an installed theme can contain") — the palette, the files the
- * built-in themes ship and the template outputs a theme may pre-supply. Also checked out:
- * `SWITCHER_PREVIEW_FILES`, `INSTALLED_NOTICE_FILES`, `backgrounds/*`, `shell.<section>.toml`,
- * and `alacritty.toml` when there is no `colors.toml` to derive from (see `installedFiles`).
- * Keep in sync with Omarchy.
+ * the sparse-checkout patterns in `bin/omarchy-theme-files`. Only what colors.toml cannot say:
+ * the palette itself (or the legacy alacritty.toml Omarchy derives one from), the mode, the icon
+ * colour and the lock-screen images. Every app's colour file (btop, chromium, helix, shell, …) is
+ * generated from colors.toml, so a theme's own copy is never checked out. Also checked out:
+ * `SWITCHER_PREVIEW_FILES`, `INSTALLED_NOTICE_FILES` and the wallpapers directly in
+ * `backgrounds/` (see `installedFiles`). Keep in sync with Omarchy.
  */
 export const INSTALLED_THEME_FILES = [
 	'colors.toml',
+	'alacritty.toml',
 	'light.mode',
 	'icons.theme',
-	'keyboard.rgb',
-	'btop.theme',
-	'chromium.theme',
-	'helix.toml',
-	'shell.toml',
 	'unlock.png',
 	'preview-unlock.png'
 ] as const;
 
-/** Background formats accepted directly under `backgrounds/` (depth 1). */
+/**
+ * Background formats accepted directly under `backgrounds/` (depth 1). Lowercase only: the
+ * sparse-checkout patterns are case-sensitive, so `B.JPG` never reaches a marketplace install.
+ */
 export const BACKGROUND_IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp'] as const;
 export const BACKGROUND_VIDEO_EXTENSIONS = ['mp4', 'm4v', 'mov', 'webm', 'mkv', 'avi'] as const;
 

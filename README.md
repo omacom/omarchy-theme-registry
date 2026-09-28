@@ -22,7 +22,7 @@ The validator enforces what `omarchy theme install` enforces, plus a few things 
 
 **Warnings** — archived repo; files Omarchy drops on install (`*.lua`, terminal configs, `vscode.json`); undeclared or conflicting `mode`; heavy or oddly named backgrounds, or backgrounds in other subfolders; no README or LICENSE; no `omarchy-theme` topic; unconventional repo name; scripts or binaries in the repo (a marketplace install never checks them out); unknown `icons.theme`.
 
-The report also lists what `omarchy theme install <name>` puts on a machine: only the files Omarchy reads from a theme (`colors.toml`, backgrounds, `preview.*`, `icons.theme`, `unlock.png`, `btop.theme`, `chromium.theme`, `shell.<section>.toml` and the like) plus your LICENSE and README. Anything else you ship — scripts, plugins, configs for other apps — stays in your repository and never reaches a user's machine.
+The report also lists what `omarchy theme install <name>` puts on a machine: `colors.toml` (or a legacy `alacritty.toml`), `light.mode`, `icons.theme`, `preview.*`, `unlock.png` and `preview-unlock.png`, the wallpapers directly in `backgrounds/` (lowercase extensions), and your LICENSE and README. Omarchy generates every app's colours (btop, Chromium, Helix, the shell and the rest) from `colors.toml`, so per-app colour files you ship are not used. Anything else — scripts, plugins, configs for other apps — stays in your repository and never reaches a user's machine.
 
 ### What shows up on the theme page
 

@@ -117,7 +117,6 @@ describe('validateTheme', () => {
 			'README.md',
 			'backgrounds/1-a.webp',
 			'backgrounds/2-b.webp',
-			'btop.theme',
 			'colors.toml',
 			'icons.theme',
 			'preview.mp4',
@@ -154,21 +153,21 @@ describe('validateTheme', () => {
 			'neovim.lua',
 			'vscode.json'
 		]);
-		// legacy per-app files and the denied ones are never checked out; a shell section override is,
-		// and so is every supported background format, any case
-		expect(r.facts.backgrounds).toMatchObject({ count: 3, has_video: true });
+		// app colour files (shell.lock.toml) are generated from colors.toml and never checked out;
+		// alacritty.toml is, like Omarchy's own list; a wallpaper needs a lowercase extension
+		expect(r.facts.backgrounds).toMatchObject({ count: 2, has_video: true });
 		expect(r.facts.installed_files).toEqual([
-			'backgrounds/B.JPG',
+			'alacritty.toml',
 			'backgrounds/a.png',
 			'backgrounds/loop.mp4',
 			'colors.toml',
-			'preview.png',
-			'shell.lock.toml'
+			'preview.png'
 		]);
 		const codes = r.warnings.map((w) => w.code);
 		expect(codes).toContain('IGNORED_ON_INSTALL');
 		expect(codes).toContain('VSCODE_EXTENSION');
 		expect(codes).toContain('NO_README');
+		expect(r.warnings.find((w) => w.path === 'backgrounds/B.JPG')?.code).toBe('BACKGROUND_SKIPPED');
 	});
 
 	it('derives a legacy palette from alacritty.toml', async () => {

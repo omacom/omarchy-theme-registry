@@ -93,11 +93,10 @@ export function ignoredOnInstall(tree: TreeInfo): string[] {
 
 /**
  * What a marketplace install puts on the machine: the exact names `omarchy theme install <name>`
- * checks out (`INSTALLED_THEME_FILES`, `SWITCHER_PREVIEW_FILES`, `INSTALLED_NOTICE_FILES`), the
- * backgrounds Omarchy picks up (supported image and video formats directly under `backgrounds/`,
- * any case), `shell.<section>.toml` overrides, and a legacy `alacritty.toml` only when there is no
- * `colors.toml` for Omarchy to derive one from. Informational — Omarchy's sparse checkout is what
- * enforces it. Symlinks are never listed. Sorted, relative to the theme root.
+ * checks out (`INSTALLED_THEME_FILES`, `SWITCHER_PREVIEW_FILES`, `INSTALLED_NOTICE_FILES`) and the
+ * wallpapers directly under `backgrounds/` with a lowercase supported extension, mirroring the
+ * patterns in Omarchy's `bin/omarchy-theme-files`. Informational — Omarchy's sparse checkout is
+ * what enforces it. Symlinks are never listed. Sorted, relative to the theme root.
  */
 export function installedFiles(tree: TreeInfo): string[] {
 	const wanted = new Set<string>([
@@ -106,16 +105,11 @@ export function installedFiles(tree: TreeInfo): string[] {
 		...INSTALLED_NOTICE_FILES
 	]);
 	const backgrounds = new Set(inspectBackgrounds(tree).usable.map((f) => f.path));
-	const hasColors = tree.rootFiles.has('colors.toml');
 	return tree.files
 		.filter((f) => {
 			if (f.isSymlink) return false;
 			if (backgrounds.has(f.path)) return true;
-			if (f.path.includes('/')) return false;
-			const name = f.path;
-			if (wanted.has(name)) return true;
-			if (name === 'alacritty.toml') return !hasColors;
-			return /^shell\.[A-Za-z0-9_-]+\.toml$/.test(name);
+			return !f.path.includes('/') && wanted.has(f.path);
 		})
 		.map((f) => f.path)
 		.sort();
@@ -139,7 +133,8 @@ export function inspectBackgrounds(tree: TreeInfo): BackgroundInfo {
 	for (const f of tree.files) {
 		if (!f.path.startsWith('backgrounds/') || f.isSymlink) continue;
 		const rest = f.path.slice('backgrounds/'.length);
-		const ext = extname(rest).slice(1).toLowerCase();
+		// case-sensitive, like the sparse-checkout patterns that decide what an install gets
+		const ext = extname(rest).slice(1);
 		if (rest.includes('/') || !(img.has(ext) || vid.has(ext))) {
 			skipped.push(f);
 			continue;
