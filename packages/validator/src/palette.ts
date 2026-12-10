@@ -4,6 +4,7 @@ import {
 	PALETTE_KEYS,
 	PALETTE_LEGACY_ALIASES,
 	PALETTE_REQUIRED_KEYS,
+	SPLASH_PALETTE_KEYS,
 	type Palette
 } from '@omarchy-themes/schema';
 
@@ -18,11 +19,12 @@ export interface PaletteResult {
 	badKeys: string[];
 	/** unknown keys, kept for warnings */
 	unknownKeys: string[];
-	/** extra non-colour keys Omarchy understands (e.g. hyprland_active_border) */
+	/** extra keys Omarchy understands that are not part of the palette (e.g. hyprland_active_border) */
 	extras: Record<string, string>;
 }
 
 const KNOWN_EXTRAS = new Set(['hyprland_active_border', 'hyprland_inactive_border']);
+const SPLASH_KEYS = new Set<string>(SPLASH_PALETTE_KEYS);
 
 /** Accept `#rgb`, `#rrggbb`, `#rrggbbaa`, `rrggbb`, `0xrrggbb`; return lowercase `#rrggbb` or null. */
 export function normalizeHex(value: unknown): string | null {
@@ -57,6 +59,13 @@ export function normalizePalette(raw: Record<string, unknown>): PaletteResult {
 		}
 		if (KNOWN_EXTRAS.has(k)) {
 			if (typeof value === 'string') extras[k] = value;
+			continue;
+		}
+		// boot splash and login screen colours: optional, outside the catalog palette
+		if (SPLASH_KEYS.has(k)) {
+			const hex = normalizeHex(value);
+			if (hex) extras[k] = hex;
+			else badKeys.push(key);
 			continue;
 		}
 		const target = known.has(k) ? (k as keyof Palette) : PALETTE_LEGACY_ALIASES[k];

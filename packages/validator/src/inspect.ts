@@ -1,6 +1,8 @@
 import { readdir, lstat, readFile } from 'node:fs/promises';
 import { join, relative, extname, basename } from 'node:path';
 import {
+	BACKGROUND_COMPANION_DIRS,
+	BACKGROUND_COMPANION_STILL_EXTENSIONS,
 	BACKGROUND_IMAGE_EXTENSIONS,
 	BACKGROUND_VIDEO_EXTENSIONS,
 	INSTALL_DENIED_FILES,
@@ -93,10 +95,11 @@ export function ignoredOnInstall(tree: TreeInfo): string[] {
 
 /**
  * What a marketplace install puts on the machine: the exact names `omarchy theme install <name>`
- * checks out (`INSTALLED_THEME_FILES`, `SWITCHER_PREVIEW_FILES`, `INSTALLED_NOTICE_FILES`) and the
- * wallpapers directly under `backgrounds/` with a lowercase supported extension, mirroring the
- * patterns in Omarchy's `bin/omarchy-theme-files`. Informational — Omarchy's sparse checkout is
- * what enforces it. Symlinks are never listed. Sorted, relative to the theme root.
+ * checks out (`INSTALLED_THEME_FILES`, `SWITCHER_PREVIEW_FILES`, `INSTALLED_NOTICE_FILES`), the
+ * wallpapers directly under `backgrounds/` with a lowercase supported extension, and the videos
+ * directly under `backgrounds/intros/` and `backgrounds/loops/`, mirroring the patterns in
+ * Omarchy's `bin/omarchy-theme-files`. Informational — Omarchy's sparse checkout is what enforces
+ * it. Symlinks are never listed. Sorted, relative to the theme root.
  */
 export function installedFiles(tree: TreeInfo): string[] {
 	const wanted = new Set<string>([
@@ -104,7 +107,8 @@ export function installedFiles(tree: TreeInfo): string[] {
 		...SWITCHER_PREVIEW_FILES,
 		...INSTALLED_NOTICE_FILES
 	]);
-	const backgrounds = new Set(inspectBackgrounds(tree).usable.map((f) => f.path));
+	const bg = inspectBackgrounds(tree);
+	const backgrounds = new Set([...bg.usable, ...bg.companions, ...bg.orphans].map((f) => f.path));
 	return tree.files
 		.filter((f) => {
 			if (f.isSymlink) return false;
@@ -118,16 +122,33 @@ export function installedFiles(tree: TreeInfo): string[] {
 export interface BackgroundInfo {
 	/** direct children of backgrounds/ that Omarchy will pick up */
 	usable: TreeFile[];
-	/** files under backgrounds/ Omarchy will NOT pick up (subfolders, unsupported extensions) */
+	/** intro and loop videos (backgrounds/intros/, backgrounds/loops/) named after a usable still */
+	companions: TreeFile[];
+	/** intro and loop videos with no still of the same name; installed, but never played */
+	orphans: TreeFile[];
+	/** files under backgrounds/ Omarchy will NOT pick up (other subfolders, unsupported extensions) */
 	skipped: TreeFile[];
+	/** a usable wallpaper is itself a video (not counting intros and loops) */
 	hasVideo: boolean;
+	/** bytes of the usable wallpapers */
 	totalBytes: number;
+	/** bytes of the intros and loops, orphans included */
+	companionBytes: number;
+}
+
+/** `road.webp` → `road`; the stem an intro or loop has to share with its still. */
+function stem(name: string): string {
+	const ext = extname(name);
+	return ext ? name.slice(0, -ext.length) : name;
 }
 
 export function inspectBackgrounds(tree: TreeInfo): BackgroundInfo {
 	const img = new Set<string>(BACKGROUND_IMAGE_EXTENSIONS);
 	const vid = new Set<string>(BACKGROUND_VIDEO_EXTENSIONS);
+	const stillExt = new Set<string>(BACKGROUND_COMPANION_STILL_EXTENSIONS);
+	const companionDirs = new Set<string>(BACKGROUND_COMPANION_DIRS);
 	const usable: TreeFile[] = [];
+	const videos: TreeFile[] = [];
 	const skipped: TreeFile[] = [];
 	let hasVideo = false;
 	for (const f of tree.files) {
@@ -135,18 +156,33 @@ export function inspectBackgrounds(tree: TreeInfo): BackgroundInfo {
 		const rest = f.path.slice('backgrounds/'.length);
 		// case-sensitive, like the sparse-checkout patterns that decide what an install gets
 		const ext = extname(rest).slice(1);
-		if (rest.includes('/') || !(img.has(ext) || vid.has(ext))) {
+		const parts = rest.split('/');
+		if (parts.length === 2 && companionDirs.has(parts[0]!) && vid.has(ext)) {
+			videos.push(f);
+			continue;
+		}
+		if (parts.length > 1 || !(img.has(ext) || vid.has(ext))) {
 			skipped.push(f);
 			continue;
 		}
 		if (vid.has(ext)) hasVideo = true;
 		usable.push(f);
 	}
+	// Omarchy looks for a still's intro by the still's own name, so a video only plays if one
+	// exists (`resolve_intro` lowercases the still's extension; an install only has lowercase ones).
+	const stills = new Set(
+		usable.filter((f) => stillExt.has(extname(f.path).slice(1))).map((f) => stem(basename(f.path)))
+	);
+	const companions = videos.filter((f) => stills.has(stem(basename(f.path))));
+	const orphans = videos.filter((f) => !stills.has(stem(basename(f.path))));
 	return {
 		usable,
+		companions,
+		orphans,
 		skipped,
 		hasVideo,
-		totalBytes: usable.reduce((n, f) => n + f.bytes, 0)
+		totalBytes: usable.reduce((n, f) => n + f.bytes, 0),
+		companionBytes: videos.reduce((n, f) => n + f.bytes, 0)
 	};
 }
 

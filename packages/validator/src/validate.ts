@@ -306,7 +306,13 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 	for (const f of backgrounds.skipped)
 		r.warn(
 			'BACKGROUND_SKIPPED',
-			'Omarchy only installs wallpapers directly inside backgrounds/ with a lowercase supported extension (.jpg, .png, .webp, .mp4, …).',
+			'Omarchy only installs wallpapers directly inside backgrounds/ with a lowercase supported extension (.jpg, .png, .webp, .mp4, …), and intro and loop videos directly inside backgrounds/intros/ and backgrounds/loops/.',
+			f.path
+		);
+	for (const f of backgrounds.orphans)
+		r.warn(
+			'BACKGROUND_COMPANION_ORPHAN',
+			`No still called ${basename(f.path).replace(/\.[^.]+$/, '')} (.jpg, .jpeg, .png, .bmp or .webp) directly in backgrounds/, so Omarchy never plays this video. An intro or loop is named after its still.`,
 			f.path
 		);
 	if (backgrounds.hasVideo)
@@ -319,6 +325,13 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 			'BACKGROUNDS_LARGE',
 			`backgrounds/ is ${fmtMb(backgrounds.totalBytes)}; re-encode with: magick in.png -strip -resize '3840>' -quality 82 out.webp`
 		);
+	for (const f of [...backgrounds.companions, ...backgrounds.orphans])
+		if (f.bytes > LIMITS.imageBytes)
+			r.error(
+				'IMAGE_TOO_LARGE',
+				`${fmtMb(f.bytes)} exceeds the ${fmtMb(LIMITS.imageBytes)} per-file limit.`,
+				f.path
+			);
 	for (const f of backgrounds.usable) {
 		if (f.bytes > LIMITS.imageBytes)
 			r.error(
@@ -388,18 +401,6 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 			'Add a LICENSE file (and credit wallpaper sources if they are not yours).'
 		);
 
-	const iconsTheme = (await readRootFile(opts.dir, 'icons.theme'))?.trim() ?? null;
-	if (iconsTheme !== null && !/^Yaru(-[a-z]+)?$/.test(iconsTheme))
-		r.warn(
-			'ICONS_THEME_UNKNOWN',
-			`icons.theme is "${iconsTheme}"; Omarchy ships Yaru variants only.`,
-			'icons.theme'
-		);
-
-	const hasUnlock = tree.rootFiles.has('unlock.png') && tree.rootFiles.has('preview-unlock.png');
-	if (tree.rootFiles.has('unlock.png') !== tree.rootFiles.has('preview-unlock.png'))
-		r.warn('UNLOCK_PAIR', 'unlock.png and preview-unlock.png go together; add the missing one.');
-
 	const vscode = await readRootFile(opts.dir, 'vscode.json');
 	if (vscode !== null) {
 		try {
@@ -463,8 +464,6 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 			installed_files: installed,
 			has_readme: hasReadme,
 			has_license_file: hasLicenseFile,
-			has_unlock: hasUnlock,
-			icons_theme: iconsTheme,
 			file_count: tree.fileCount,
 			total_bytes: tree.totalBytes
 		}

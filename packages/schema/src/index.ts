@@ -167,8 +167,6 @@ export const ValidationReport = z.strictObject({
 		installed_files: z.array(z.string()),
 		has_readme: z.boolean(),
 		has_license_file: z.boolean(),
-		has_unlock: z.boolean(),
-		icons_theme: z.string().nullable(),
 		file_count: z.int().nonnegative(),
 		total_bytes: z.int().nonnegative()
 	})

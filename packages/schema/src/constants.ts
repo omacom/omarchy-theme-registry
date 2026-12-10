@@ -1,20 +1,25 @@
 /**
- * Constants mirrored from omacom/omarchy (branch `quattro`, v4.0.x).
+ * Constants mirrored from omacom/omarchy (branch `quattro`).
  * When Omarchy changes one of these, change it here — the validator must agree with the installer.
  */
 
 /** `bin/omarchy-theme-install`: the derived directory name must match this. */
 export const SLUG_RE = /^[a-z0-9_][a-z0-9._+-]*$/;
 
-/** Built-in themes shipped in `$OMARCHY_PATH/themes`. Reserved slugs — a community theme cannot shadow one. */
+/**
+ * Built-in themes shipped in `$OMARCHY_PATH/themes`. Reserved slugs — a community theme cannot shadow one.
+ * Includes hardware-limited ones (`anduril-bluechip`): hidden elsewhere, but `omarchy theme set` still finds them.
+ */
 export const BUILTIN_THEMES = [
-	'catppuccin-latte',
+	'anduril-bluechip',
 	'catppuccin',
+	'catppuccin-latte',
 	'ethereal',
 	'everforest',
 	'flexoki-light',
 	'gruvbox',
 	'hackerman',
+	'jade-horse',
 	'kanagawa',
 	'last-horizon',
 	'lumon',
@@ -22,11 +27,11 @@ export const BUILTIN_THEMES = [
 	'matte-black',
 	'miasma',
 	'nord',
-	'osaka-jade',
 	'retro-82',
 	'ristretto',
 	'rose-pine',
 	'solitude',
+	'starship',
 	'tokyo-night',
 	'vantablack',
 	'white'
@@ -48,20 +53,15 @@ export const INSTALL_DENIED_FILES = [
 /**
  * Root files a marketplace install (`omarchy theme install <name>`) checks out of a theme repo:
  * the sparse-checkout patterns in `bin/omarchy-theme-files`. Only what colors.toml cannot say:
- * the palette itself (or the legacy alacritty.toml Omarchy derives one from), the mode, the icon
- * colour and the lock-screen images. Every app's colour file (btop, chromium, helix, shell, …) is
- * generated from colors.toml, so a theme's own copy is never checked out. Also checked out:
- * `SWITCHER_PREVIEW_FILES`, `INSTALLED_NOTICE_FILES` and the wallpapers directly in
- * `backgrounds/` (see `installedFiles`). Keep in sync with Omarchy.
+ * the palette itself (or the legacy alacritty.toml Omarchy derives one from) and the mode. Every
+ * app's colour file (btop, chromium, helix, shell, …) is generated from colors.toml, so a theme's
+ * own copy is never checked out. `unlock.png`, `preview-unlock.png` and `icons.theme` are gone
+ * from Omarchy: the boot splash and login screen take their colours from colors.toml
+ * (`SPLASH_PALETTE_KEYS`), and icon sets are chosen apart from the theme. Also checked out:
+ * `SWITCHER_PREVIEW_FILES`, `INSTALLED_NOTICE_FILES`, the wallpapers directly in `backgrounds/`
+ * and their intros and loops (see `installedFiles`). Keep in sync with Omarchy.
  */
-export const INSTALLED_THEME_FILES = [
-	'colors.toml',
-	'alacritty.toml',
-	'light.mode',
-	'icons.theme',
-	'unlock.png',
-	'preview-unlock.png'
-] as const;
+export const INSTALLED_THEME_FILES = ['colors.toml', 'alacritty.toml', 'light.mode'] as const;
 
 /**
  * Background formats accepted directly under `backgrounds/` (depth 1). Lowercase only: the
@@ -69,6 +69,17 @@ export const INSTALLED_THEME_FILES = [
  */
 export const BACKGROUND_IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp'] as const;
 export const BACKGROUND_VIDEO_EXTENSIONS = ['mp4', 'm4v', 'mov', 'webm', 'mkv', 'avi'] as const;
+
+/**
+ * `bin/omarchy-theme-bg-boot-intro` → `resolve_intro`, and OWE's loops: a still in `backgrounds/`
+ * can have an intro video in `backgrounds/intros/` and a loop in `backgrounds/loops/`, each named
+ * after the still (`road.webp` → `intros/road.mp4`, `loops/road.mp4`) with one of
+ * `BACKGROUND_VIDEO_EXTENSIONS`. Neither is listed in the background picker.
+ */
+export const BACKGROUND_COMPANION_DIRS = ['intros', 'loops'] as const;
+
+/** The still formats an intro or loop can belong to (`resolve_intro`: no gif). */
+export const BACKGROUND_COMPANION_STILL_EXTENSIONS = ['jpg', 'jpeg', 'png', 'bmp', 'webp'] as const;
 
 /**
  * Every preview name `omarchy-theme-switcher` → `find_preview` looks for, in its order (it matches
@@ -150,6 +161,18 @@ export const PALETTE_KEYS = [
 	'bright_cyan',
 	'bright_blue',
 	'bright_magenta'
+] as const;
+
+/**
+ * Optional `colors.toml` keys for the boot splash (with its drive-unlock prompt), the login screen
+ * and the shutdown icon, which otherwise take `background`, `foreground`, `accent` and `red`.
+ * Recognised so they are not reported as unknown; not part of the catalog palette.
+ */
+export const SPLASH_PALETTE_KEYS = [
+	'splash_background',
+	'splash_foreground',
+	'splash_accent',
+	'splash_error'
 ] as const;
 
 /**

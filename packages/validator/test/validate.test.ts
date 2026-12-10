@@ -82,6 +82,8 @@ describe('validateTheme', () => {
 		const dir = await fixture('native', {
 			'colors.toml': TOKYO,
 			'icons.theme': 'Yaru-magenta\n',
+			'unlock.png': 'png',
+			'preview-unlock.png': 'png',
 			'btop.theme': 'theme[main_bg]="#1a1b26"',
 			'colors.fish': 'set -U fish_color_command green',
 			'preview.png': 'png',
@@ -111,14 +113,14 @@ describe('validateTheme', () => {
 			backgrounds: { count: 2, has_video: false }
 		});
 		expect(r.warnings.map((w) => w.code)).toEqual([]);
-		// a marketplace install checks out what Omarchy reads plus LICENSE/README; colors.fish is neither
+		// a marketplace install checks out what Omarchy reads plus LICENSE/README; colors.fish is
+		// neither, and Omarchy no longer reads icons.theme or the unlock images
 		expect(r.facts.installed_files).toEqual([
 			'LICENSE',
 			'README.md',
 			'backgrounds/1-a.webp',
 			'backgrounds/2-b.webp',
 			'colors.toml',
-			'icons.theme',
 			'preview.mp4',
 			'preview.png'
 		]);
@@ -168,6 +170,113 @@ describe('validateTheme', () => {
 		expect(codes).toContain('VSCODE_EXTENSION');
 		expect(codes).toContain('NO_README');
 		expect(r.warnings.find((w) => w.path === 'backgrounds/B.JPG')?.code).toBe('BACKGROUND_SKIPPED');
+	});
+
+	it('installs intros and loops named after a still, and flags the ones that are not', async () => {
+		const dir = await fixture('companions', {
+			'colors.toml': TOKYO,
+			'preview.png': 'png',
+			'README.md': '#',
+			LICENSE: 'MIT',
+			'backgrounds/road.webp': 'img',
+			'backgrounds/sea.png': 'img',
+			'backgrounds/spin.gif': 'img',
+			'backgrounds/intros/road.mp4': 'video',
+			'backgrounds/loops/road.webm': 'video',
+			'backgrounds/loops/sea.mp4': 'video',
+			// no still of that name; a gif is not a still an intro can belong to
+			'backgrounds/intros/ghost.mp4': 'video',
+			'backgrounds/intros/spin.mp4': 'video',
+			// not a lowercase video directly in intros/ or loops/
+			'backgrounds/intros/road.txt': 'notes',
+			'backgrounds/loops/WAVE.MP4': 'video',
+			'backgrounds/intros/old/road.mp4': 'video',
+			'backgrounds/extras/road.mp4': 'video'
+		});
+		const r = await validateTheme({
+			dir,
+			repoUrl: 'https://github.com/x/omarchy-companions-theme',
+			meta: meta({ name: 'omarchy-companions-theme' }),
+			probeImage: probe
+		});
+		expect(r.ok).toBe(true);
+		// intros and loops are not wallpapers: they neither count nor make it a video theme
+		expect(r.facts.backgrounds).toMatchObject({ count: 3, has_video: false });
+		expect(r.facts.installed_files).toEqual([
+			'LICENSE',
+			'README.md',
+			'backgrounds/intros/ghost.mp4',
+			'backgrounds/intros/road.mp4',
+			'backgrounds/intros/spin.mp4',
+			'backgrounds/loops/road.webm',
+			'backgrounds/loops/sea.mp4',
+			'backgrounds/road.webp',
+			'backgrounds/sea.png',
+			'backgrounds/spin.gif',
+			'colors.toml',
+			'preview.png'
+		]);
+		const at = (code: string) =>
+			r.warnings
+				.filter((w) => w.code === code)
+				.map((w) => w.path)
+				.sort();
+		expect(at('BACKGROUND_COMPANION_ORPHAN')).toEqual([
+			'backgrounds/intros/ghost.mp4',
+			'backgrounds/intros/spin.mp4'
+		]);
+		expect(at('BACKGROUND_SKIPPED')).toEqual([
+			'backgrounds/extras/road.mp4',
+			'backgrounds/intros/old/road.mp4',
+			'backgrounds/intros/road.txt',
+			'backgrounds/loops/WAVE.MP4'
+		]);
+		expect(r.warnings.map((w) => w.code)).not.toContain('BACKGROUND_VIDEO');
+	});
+
+	it('holds intros and loops to the per-file size limit', async () => {
+		const dir = await fixture(
+			'companion-limit',
+			{
+				'colors.toml': TOKYO,
+				'preview.png': 'png',
+				'backgrounds/road.webp': 'img',
+				'backgrounds/loops/road.mp4': 'x'
+			},
+			{ 'backgrounds/loops/road.mp4': 51 * 1024 * 1024 }
+		);
+		const r = await validateTheme({
+			dir,
+			repoUrl: 'https://github.com/x/omarchy-companion-limit-theme',
+			probeImage: probe
+		});
+		expect(r.errors).toContainEqual(
+			expect.objectContaining({ code: 'IMAGE_TOO_LARGE', path: 'backgrounds/loops/road.mp4' })
+		);
+	});
+
+	it('knows the boot splash colours', async () => {
+		const dir = await fixture('splash', {
+			'colors.toml': `${TOKYO}splash_background = "#000000"\nsplash_accent = "#7aa2f7"\nsplash_error = "not a colour"\n`,
+			'preview.png': 'png',
+			'backgrounds/a.webp': 'img'
+		});
+		const r = await validateTheme({
+			dir,
+			repoUrl: 'https://github.com/x/omarchy-splash-theme',
+			probeImage: probe
+		});
+		expect(r.ok).toBe(true);
+		const codes = r.warnings.map((w) => w.code);
+		expect(codes).not.toContain('PALETTE_UNKNOWN_KEYS');
+		expect(r.warnings).toContainEqual(
+			expect.objectContaining({
+				code: 'PALETTE_BAD_VALUE',
+				message: expect.stringContaining('splash_error')
+			})
+		);
+		// splash colours are not part of the catalog palette
+		expect(r.facts.colors).not.toHaveProperty('splash_background');
 	});
 
 	it('derives a legacy palette from alacritty.toml', async () => {
