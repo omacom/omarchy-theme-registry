@@ -348,6 +348,24 @@ cyan = "#689d6a"`,
 		expect(r.facts.slug).toBeNull();
 	});
 
+	it('rejects a theme with no wallpapers directly in backgrounds/', async () => {
+		const dir = await fixture('no-wallpapers', {
+			'colors.toml': TOKYO,
+			'preview.png': 'png',
+			'extras/wallpaper.png': 'img',
+			'backgrounds/nested/a.png': 'img'
+		});
+		const r = await validateTheme({
+			dir,
+			repoUrl: 'https://github.com/x/omarchy-no-wallpapers-theme',
+			meta: meta(),
+			probeImage: probe
+		});
+		expect(r.ok).toBe(false);
+		expect(r.errors.map((e) => e.code)).toContain('BACKGROUNDS_NONE');
+		expect(r.warnings.map((w) => w.code)).not.toContain('BACKGROUNDS_NONE');
+	});
+
 	it('checks the install name it is given, not the one the repo derives to', async () => {
 		const dir = await fixture('assigned', { 'colors.toml': TOKYO, 'preview.png': 'x' });
 		const r = await validateTheme({

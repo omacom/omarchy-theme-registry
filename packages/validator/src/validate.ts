@@ -298,10 +298,12 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 
 	// ── backgrounds ────────────────────────────────────────────────────────
 	const backgrounds = inspectBackgrounds(tree);
+	// A theme is a palette and wallpapers: without one, applying it leaves whatever wallpaper was
+	// there before, so a listing needs at least one.
 	if (backgrounds.usable.length === 0)
-		r.warn(
+		r.error(
 			'BACKGROUNDS_NONE',
-			'No backgrounds/ images found; Omarchy will fall back to a default wallpaper.'
+			'No wallpapers found directly in backgrounds/; add at least one (jpg, png, webp, …).'
 		);
 	for (const f of backgrounds.skipped)
 		r.warn(
