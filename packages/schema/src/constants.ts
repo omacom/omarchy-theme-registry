@@ -176,6 +176,30 @@ export const SPLASH_PALETTE_KEYS = [
 ] as const;
 
 /**
+ * Optional `colors.toml` keys for selected text, which `bin/omarchy-theme-color` otherwise takes
+ * from `selection` and `bright_foreground`. Recognized, but not part of the catalog palette.
+ */
+export const SELECTION_PALETTE_KEYS = ['selection_background', 'selection_foreground'] as const;
+
+/**
+ * Optional `colors.toml` keys for Omarchy's own app icons, which `bin/omarchy-theme-icon-palette`
+ * otherwise works out from the palette. Recognized, but not part of the catalog palette.
+ */
+export const ICON_PALETTE_KEYS = [
+	'icon_main',
+	'icon_main_end',
+	'icon_mark',
+	'icon_paper',
+	'icon_body',
+	'icon_edge',
+	'icon_ink',
+	'icon_shadow',
+	'icon_contrast',
+	'icon_red',
+	'icon_orange'
+] as const;
+
+/**
  * Legacy `colors.toml` key names still accepted by `omarchy-theme-color`, mapped to current names.
  * `color0..15` follow the ANSI order.
  */
@@ -188,6 +212,8 @@ export const PALETTE_LEGACY_ALIASES: Record<string, (typeof PALETTE_KEYS)[number
 	dark_fg: 'dark_foreground',
 	light_fg: 'light_foreground',
 	bright_fg: 'bright_foreground',
+	purple: 'magenta',
+	bright_purple: 'bright_magenta',
 	color0: 'background',
 	color1: 'red',
 	color2: 'green',

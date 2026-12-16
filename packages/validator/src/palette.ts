@@ -1,9 +1,11 @@
 import { parse as parseToml } from 'smol-toml';
 import {
 	HUES,
+	ICON_PALETTE_KEYS,
 	PALETTE_KEYS,
 	PALETTE_LEGACY_ALIASES,
 	PALETTE_REQUIRED_KEYS,
+	SELECTION_PALETTE_KEYS,
 	SPLASH_PALETTE_KEYS,
 	type Palette
 } from '@omarchy-themes/schema';
@@ -25,6 +27,11 @@ export interface PaletteResult {
 
 const KNOWN_EXTRAS = new Set(['hyprland_active_border', 'hyprland_inactive_border']);
 const SPLASH_KEYS = new Set<string>(SPLASH_PALETTE_KEYS);
+const SELECTION_AND_ICON_KEYS = new Set<string>([...SELECTION_PALETTE_KEYS, ...ICON_PALETTE_KEYS]);
+
+/** `rgb(…)` or `rgba(…)` holding hex digits or channel numbers, as `omarchy-theme-icon-palette` reads them. */
+const RGB_FUNCTION =
+	/^rgba?\((?:[0-9a-f]{6}(?:[0-9a-f]{2})?| *\d+ *, *\d+ *, *\d+ *(?:, *[\d.]+ *)?)\)$/i;
 
 /** Accept `#rgb`, `#rrggbb`, `#rrggbbaa`, `rrggbb`, `0xrrggbb`; return lowercase `#rrggbb` or null. */
 export function normalizeHex(value: unknown): string | null {
@@ -68,6 +75,15 @@ export function normalizePalette(raw: Record<string, unknown>): PaletteResult {
 			else badKeys.push(key);
 			continue;
 		}
+		// selected text and app icon colors: optional too, and they may be written as rgb()/rgba()
+		if (SELECTION_AND_ICON_KEYS.has(k)) {
+			const color =
+				normalizeHex(value) ??
+				(typeof value === 'string' && RGB_FUNCTION.test(value.trim()) ? value.trim() : null);
+			if (color) extras[k] = color;
+			else badKeys.push(key);
+			continue;
+		}
 		const target = known.has(k) ? (k as keyof Palette) : PALETTE_LEGACY_ALIASES[k];
 		if (!target) {
 			unknownKeys.push(key);
@@ -81,6 +97,9 @@ export function normalizePalette(raw: Record<string, unknown>): PaletteResult {
 		// canonical names win over legacy aliases when both are present
 		if (colors[target] === undefined || known.has(k)) colors[target] = hex;
 	}
+	// like omarchy-theme-color, a theme that only names selection_background has its selection there
+	const selectionBackground = normalizeHex(extras.selection_background);
+	if (colors.selection === undefined && selectionBackground) colors.selection = selectionBackground;
 	return { colors, declaredMode, badKeys, unknownKeys, extras };
 }
 

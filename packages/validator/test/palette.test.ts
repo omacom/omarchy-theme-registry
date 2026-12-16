@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ICON_PALETTE_KEYS } from '@omarchy-themes/schema';
 import {
 	hueBucket,
 	modeFromBackground,
@@ -52,6 +53,43 @@ color9 = "#ff5555"
 		expect(p.colors.background).toBe('#fefefe');
 		expect(p.colors.red).toBe('#ff0000');
 		expect(p.colors.bright_red).toBe('#ff5555');
+	});
+
+	it('reads purple as magenta, with the canonical name winning', () => {
+		const p = parseColorsToml('purple = "#bb9af7"\nbright_purple = "#c7a9ff"');
+		expect(p.colors.magenta).toBe('#bb9af7');
+		expect(p.colors.bright_magenta).toBe('#c7a9ff');
+		expect(p.unknownKeys).toEqual([]);
+		expect(parseColorsToml('magenta = "#111111"\npurple = "#222222"').colors.magenta).toBe(
+			'#111111'
+		);
+	});
+
+	it('knows the selected text and app icon colors', () => {
+		const p = parseColorsToml(
+			[
+				'selection_background = "#003b00"',
+				'selection_foreground = "rgba(214, 255, 213, 1)"',
+				...ICON_PALETTE_KEYS.map((k) => `${k} = "#123456"`)
+			].join('\n')
+		);
+		expect(p.unknownKeys).toEqual([]);
+		expect(p.badKeys).toEqual([]);
+		expect(p.extras.selection_foreground).toBe('rgba(214, 255, 213, 1)');
+		expect(p.extras.icon_mark).toBe('#123456');
+		// kept out of the catalog palette, except that it stands in for a missing selection
+		expect(p.colors).toEqual({ selection: '#003b00' });
+	});
+
+	it('prefers selection over selection_background', () => {
+		const p = parseColorsToml('selection_background = "#111111"\nselection = "#222222"');
+		expect(p.colors.selection).toBe('#222222');
+	});
+
+	it('reports selection and icon values that are not colors', () => {
+		const p = parseColorsToml('selection_foreground = "white-ish"\nicon_main = "rgb(nope)"');
+		expect(p.badKeys).toEqual(['selection_foreground', 'icon_main']);
+		expect(p.colors.selection).toBeUndefined();
 	});
 
 	it('reports bad values and unknown keys', () => {
