@@ -4,16 +4,6 @@ Curator-only settings that sit on top of the registry entries. They are applied 
 
 The files are validated against `Overrides` in `packages/schema/src/index.ts`. A slug must be a valid theme slug (`^[a-z0-9_][a-z0-9._+-]*$`, the same rule Omarchy applies to install names); unknown keys are rejected.
 
-## `featured.json`
-
-An array of slugs to show as featured on the site. Order does not matter — the site sorts. The site only shows its "Featured" filter (and uses it as the default) when this list is non-empty.
-
-```json
-["aetheria", "vhs80", "blackgold"]
-```
-
-Each listed theme gets `"featured": true` in the catalog. A slug that is not currently in the catalog (excluded, missing, or hidden) is simply ignored.
-
 ## `hidden.json`
 
 An object of `slug → reason`. A hidden theme is left out of the catalog but keeps its `themes/<slug>.json` entry, so the slug stays claimed and nobody else can take the name. Use it for temporary removals — a theme with a problem screenshot, a takedown request, a duplicate — and delete the registry entry instead when a theme is gone for good.
@@ -44,24 +34,42 @@ The id is that of the preview file the repository has at that moment, so the ent
 
 ## `collections.json`
 
-Seasonal collections: an array, each a hand-picked list of themes with the days of the year it is shown.
+The curators' collections: an array, each a hand-picked list of themes in the order they are shown. The order of the array is the order on the site.
 
 ```json
 [
 	{
+		"slug": "featured",
+		"title": "Featured",
+		"home": true,
+		"themes": ["aetheria", "vhs80", "blackgold"]
+	},
+	{
 		"slug": "winter",
-		"title": "Winter collection",
-		"description": "Snow, frost and a little Christmas, for the cold months.",
+		"title": "Winter Collection",
+		"description": "Snow, frost and holiday vibes, for the cold months.",
 		"from": "12-01",
 		"until": "01-05",
 		"themes": ["omaclaus", "snow", "frost"]
+	},
+	{
+		"slug": "let-there-be-light",
+		"title": "Let there be light",
+		"themes": ["harbor", "mapquest"]
 	}
 ]
 ```
 
-`from` and `until` are `MM-DD`, both days included, and repeat every year; a window may run over New Year. Inside its window a collection takes turns with Featured at the top of the site's home page, showing its first three themes, so order matters here. Outside it the home page shows nothing of it. Its own page (`/collections/<slug>` on the site) lists every theme and works all year, so links to it keep working.
+Every collection is listed on the site's Collections page and has its own page (`/collections/<slug>`) all year. What differs is the home page, where collections take turns at the top:
 
-`slug` is the page address (lowercase words joined by hyphens) and `description` is optional. To retire a collection, delete it; to rest it for a year, leave it and it comes back by itself. A theme that is not in the catalog is left out of the published collection, and a collection with no themes left is not published.
+- **Seasonal** (`from` and `until`, both `MM-DD`, both days included): on the home page inside that window, every year. A window may run over New Year.
+- **Permanent** (no dates): on the home page only with `"home": true`.
+
+`slug` is the page address (lowercase words joined by hyphens) and `description` is optional. A theme that is not in the catalog is left out of the published collection, and a collection with no themes left is not published.
+
+The collection with the slug `featured` is the featured themes: each theme in it gets `"featured": true` in the catalog.
+
+Ideas for collections that do not exist yet are in `collection-ideas.md`.
 
 ## Slugs, not names
 

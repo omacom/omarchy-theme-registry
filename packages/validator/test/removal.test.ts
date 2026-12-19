@@ -110,16 +110,14 @@ describe('overridesWithout', () => {
 		const blob = 'a'.repeat(40);
 		const out = overridesWithout(
 			{
-				featured: ['nord', 'sunset-drive'],
 				hidden: { nord: 'why' },
 				wallpaper_previews: { 'sunset-drive': blob, nord: blob },
 				collections: [winter, { ...winter, slug: 'spring', themes: ['nord'] }]
 			},
 			'sunset-drive'
 		);
-		expect(out.changed).toEqual(['featured', 'wallpaper_previews', 'collections']);
+		expect(out.changed).toEqual(['wallpaper_previews', 'collections']);
 		expect(out.overrides).toEqual({
-			featured: ['nord'],
 			hidden: { nord: 'why' },
 			wallpaper_previews: { nord: blob },
 			collections: [
@@ -130,7 +128,7 @@ describe('overridesWithout', () => {
 	});
 
 	it('changes nothing for a theme no override names', () => {
-		const overrides = { featured: ['nord'], hidden: {}, wallpaper_previews: {}, collections: [] };
+		const overrides = { hidden: { nord: 'why' }, wallpaper_previews: {}, collections: [] };
 		expect(overridesWithout(overrides, 'sunset-drive')).toEqual({ overrides, changed: [] });
 	});
 });
@@ -171,12 +169,12 @@ describe('removalPrBody', () => {
 			requestedBy: 'alice',
 			basis: 'owner',
 			reason: null,
-			overrides: ['featured', 'wallpaper_previews']
+			overrides: ['collections', 'wallpaper_previews']
 		});
 		expect(md).toContain('Removes **Sunset Drive** (`sunset-drive`)');
 		expect(md).toContain('✅ @alice owns the repository');
 		expect(md).toContain('Deletes `themes/sunset-drive.json`.');
-		expect(md).toContain('`overrides/featured.json`, `overrides/wallpaper-previews.json`');
+		expect(md).toContain('`overrides/collections.json`, `overrides/wallpaper-previews.json`');
 		expect(md).not.toContain('Reason given');
 	});
 

@@ -43,7 +43,6 @@ async function overrideProblems(): Promise<string[]> {
 	const unknown = (file: string, slugs: string[]) =>
 		slugs.filter((s) => !bySlug.has(s)).map((s) => `${file}: \`${s}\` is not in themes/`);
 	return [
-		...unknown('featured.json', overrides.featured),
 		...unknown('hidden.json', Object.keys(overrides.hidden)),
 		...unknown('wallpaper-previews.json', Object.keys(overrides.wallpaper_previews)),
 		...overrides.collections.flatMap((c) => [

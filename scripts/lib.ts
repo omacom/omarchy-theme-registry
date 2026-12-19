@@ -129,14 +129,13 @@ export async function loadRegistry(): Promise<Entry[]> {
 }
 
 export async function loadOverrides(): Promise<Overrides> {
-	const featured = await readJsonOr<string[]>(join(OVERRIDES_DIR, 'featured.json'), []);
 	const hidden = await readJsonOr<Record<string, string>>(join(OVERRIDES_DIR, 'hidden.json'), {});
 	const wallpaper_previews = await readJsonOr<Record<string, string>>(
 		join(OVERRIDES_DIR, 'wallpaper-previews.json'),
 		{}
 	);
 	const collections = await readJsonOr<unknown[]>(join(OVERRIDES_DIR, 'collections.json'), []);
-	return Overrides.parse({ featured, hidden, wallpaper_previews, collections });
+	return Overrides.parse({ hidden, wallpaper_previews, collections });
 }
 
 export async function probeImage(

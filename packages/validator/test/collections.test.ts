@@ -29,6 +29,17 @@ describe('collections.json', () => {
 		expect(parse([winter]).success).toBe(true);
 	});
 
+	it('takes a collection without dates, on the home page or not', () => {
+		const permanent = { slug: 'light', title: 'Let there be light', themes: ['snow'] };
+		expect(parse([permanent]).success).toBe(true);
+		expect(parse([{ ...permanent, home: true }]).success).toBe(true);
+	});
+
+	it('refuses half a window, and `home` on a dated collection', () => {
+		expect(parse([{ ...winter, until: undefined }]).success).toBe(false);
+		expect(parse([{ ...winter, home: true }]).success).toBe(false);
+	});
+
 	it('refuses a day that is not MM-DD, a repeated slug and an unknown key', () => {
 		expect(parse([{ ...winter, from: '2026-12-01' }]).success).toBe(false);
 		expect(parse([{ ...winter, until: '13-01' }]).success).toBe(false);

@@ -84,7 +84,6 @@ if (entry) {
 		changedOverrides = without.changed;
 		files.push(join(THEMES_DIR, `${entry.slug}.json`));
 		const names = {
-			featured: 'featured.json',
 			hidden: 'hidden.json',
 			wallpaper_previews: 'wallpaper-previews.json',
 			collections: 'collections.json'

@@ -105,13 +105,11 @@ export function overridesWithout(
 	const drop = (record: Record<string, string>) =>
 		Object.fromEntries(Object.entries(record).filter(([s]) => s !== slug));
 	const changed: (keyof Overrides)[] = [];
-	if (overrides.featured.includes(slug)) changed.push('featured');
 	if (slug in overrides.hidden) changed.push('hidden');
 	if (slug in overrides.wallpaper_previews) changed.push('wallpaper_previews');
 	if (overrides.collections.some((c) => c.themes.includes(slug))) changed.push('collections');
 	return {
 		overrides: {
-			featured: overrides.featured.filter((s) => s !== slug),
 			hidden: drop(overrides.hidden),
 			wallpaper_previews: drop(overrides.wallpaper_previews),
 			collections: overrides.collections.map((c) => ({
@@ -191,7 +189,6 @@ export interface RemovalPrInput {
 }
 
 const OVERRIDE_FILES: Record<keyof Overrides, string> = {
-	featured: 'overrides/featured.json',
 	hidden: 'overrides/hidden.json',
 	wallpaper_previews: 'overrides/wallpaper-previews.json',
 	collections: 'overrides/collections.json'

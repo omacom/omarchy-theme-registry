@@ -23,6 +23,7 @@ import {
 	CatalogMin,
 	CatalogTheme,
 	CATALOG_SCHEMA_VERSION,
+	FEATURED_COLLECTION,
 	OMARCHY_MIN_VERSION,
 	type CatalogMinTheme,
 	type CatalogTheme as CatalogThemeT,
@@ -106,6 +107,7 @@ async function exists(p: string) {
 
 const registry = await loadRegistry();
 const overrides = await loadOverrides();
+const featured = new Set(overrides.collections.find((c) => c.slug === FEATURED_COLLECTION)?.themes);
 const gh = new GithubClient({ token: githubToken() });
 const now = new Date().toISOString();
 const VALIDATOR = await validatorVersion();
@@ -329,7 +331,7 @@ async function buildOne(entry: RegistryEntry): Promise<Outcome> {
 		stars: meta.stars,
 		added_at: entry.added_at,
 		tags: deriveTags({ topics: meta.topics, entryTags: entry.tags, slug }),
-		featured: overrides.featured.includes(slug),
+		featured: featured.has(slug),
 		// Repository hygiene (topic, license, name, archived…) is for the artist's submission report.
 		// A marketplace install only checks out theme files, so it says nothing to someone installing.
 		warnings: [

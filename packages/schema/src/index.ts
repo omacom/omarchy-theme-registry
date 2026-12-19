@@ -60,24 +60,37 @@ export type RegistryEntry = z.infer<typeof RegistryEntry>;
 /** A day of the year, `MM-DD`. */
 const MonthDay = z.string().regex(/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'expected MM-DD');
 
+/** The collection whose themes are marked `featured` in the catalog. */
+export const FEATURED_COLLECTION = 'featured';
+
 /**
- * A curator's picks for a season or an occasion. The site shows it on the home page from `from`
- * to `until` (both days included) every year, and a window may run over New Year (`12-01` to
- * `01-05`). `themes` are in the order they are shown.
+ * A curator's picks, in the order they are shown. With `from` and `until` it is seasonal: the
+ * site puts it on the home page between those days (both included) every year, and a window may
+ * run over New Year (`12-01` to `01-05`). Without them it is permanent, and `home` says whether it
+ * takes turns on the home page too. Every collection has its own page on the site all year.
  */
-export const Collection = z.strictObject({
-	slug: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'lowercase words joined by hyphens'),
-	title: z.string().trim().min(1).max(40),
-	description: z.string().trim().min(1).max(160).optional(),
-	from: MonthDay,
-	until: MonthDay,
-	themes: z.array(Slug)
-});
+export const Collection = z
+	.strictObject({
+		slug: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'lowercase words joined by hyphens'),
+		title: z.string().trim().min(1).max(40),
+		description: z.string().trim().min(1).max(160).optional(),
+		from: MonthDay.optional(),
+		until: MonthDay.optional(),
+		home: z.boolean().optional(),
+		themes: z.array(Slug)
+	})
+	.refine((c) => (c.from === undefined) === (c.until === undefined), {
+		message: '`from` and `until` go together',
+		path: ['until']
+	})
+	.refine((c) => c.from === undefined || c.home === undefined, {
+		message: '`home` is for a collection without dates; a dated one is on the home page in season',
+		path: ['home']
+	});
 export type Collection = z.infer<typeof Collection>;
 
 /** `overrides/*.json` — curator-only fields that a re-submission can never overwrite. */
 export const Overrides = z.strictObject({
-	featured: z.array(Slug).default([]),
 	hidden: z.record(Slug, z.string().min(1)).default({}),
 	/**
 	 * Themes whose preview a curator judged to be just the wallpaper (a collage, a poster, an
