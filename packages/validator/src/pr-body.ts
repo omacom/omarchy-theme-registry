@@ -4,6 +4,7 @@ import { repoOwnerAndName } from './slug.ts';
 
 /**
  * The description of a submission's pull request: what a maintainer needs to see before merging.
+ * It states what was found and gives no instructions; how to review one is in the README.
  * The preview first, since no check can fully judge it, then the theme at a glance, the warnings
  * the listing would carry, and the wallpapers to compare the preview against.
  *
@@ -92,7 +93,7 @@ export function submissionPrBody(input: PrBodyInput): string {
 	lines.push(
 		input.ownerVerified
 			? '✅ Submitted by the repository owner.'
-			: '⚠️ **The submitter could not be verified as the repository owner.** Confirm with the owner before merging.',
+			: '⚠️ **The submitter could not be verified as the repository owner.**',
 		''
 	);
 
@@ -100,8 +101,6 @@ export function submissionPrBody(input: PrBodyInput): string {
 	lines.push('### Preview', '');
 	if (f.preview_path) {
 		lines.push(
-			'It should show the desktop with apps open: not just a wallpaper, a poster, a collage or a palette card. Compare it with the wallpapers below if in doubt. If it does not, comment `/reject-preview` here: the submitter is asked for a real screenshot and this pull request is closed until they push one.',
-			'',
 			`<img src="${rawUrl(repo, sha, f.preview_path)}" alt="${attr(f.preview_path)}" width="900">`,
 			''
 		);
