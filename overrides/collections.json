@@ -33,38 +33,12 @@
 		"slug": "let-there-be-light",
 		"title": "Let there be light",
 		"description": "Light themes worth leaving the dark for.",
-		"themes": [
-			"harbor",
-			"thegreek",
-			"mapquest",
-			"whitegold",
-			"kanagawa-lotus",
-			"roseofdune",
-			"coffee-day",
-			"pathos",
-			"vellum",
-			"sumi-day",
-			"omarchy95",
-			"mondrian"
-		]
+		"themes": ["coffee-day", "roseofdune", "harbor", "mapquest", "vellum"]
 	},
 	{
 		"slug": "less-is-more",
 		"title": "Less is more",
 		"description": "Quiet, minimal and monochrome desktops that stay out of the way.",
-		"themes": [
-			"solitude-hancore-linux",
-			"felix",
-			"hinterlands",
-			"oxocarbon",
-			"midnight",
-			"sumi",
-			"temerald",
-			"vesper",
-			"black-sand",
-			"monolith",
-			"tycho",
-			"ryu"
-		]
+		"themes": ["felix", "hinterlands", "oxocarbon", "midnight", "vesper", "black-sand"]
 	}
 ]
