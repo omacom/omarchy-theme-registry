@@ -63,7 +63,9 @@ export {
 	PREVIEW_REQUIRED_MESSAGE,
 	gitBlobId,
 	previewIsWallpaper,
-	previewRequired
+	previewRequired,
+	settlePreviewVerdict,
+	type PreviewVerdict
 } from './validate.ts';
 export {
 	SAMPLE_SIZE,

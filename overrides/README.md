@@ -29,7 +29,7 @@ The reason is for maintainers and appears in `dist/report.json` under `hidden`; 
 
 ## `wallpaper-previews.json`
 
-An object of `slug → git blob id of the preview`. The validator flags a preview that is mostly one of the theme's own wallpapers (`PREVIEW_IS_WALLPAPER`), but it cannot tell for a collage of wallpapers, a poster, or a wallpaper that was edited or is not in `backgrounds/`. List those here and the build flags them the same way: the warning goes into the catalog and the artist is asked for a screenshot along with everyone else.
+An object of `slug → git blob id of the preview`: listed themes whose preview is just the wallpaper. It holds two kinds. The themes that were already listed when the check was introduced were checked once, outside the build, and the ones it found are recorded here, because the build only compares a preview with the wallpapers when the file changes. And the validator cannot tell for a collage of wallpapers, a poster, or a wallpaper that was edited or is not in `backgrounds/`, so a curator adds those by hand. The build flags every theme listed here the same way (`PREVIEW_IS_WALLPAPER`): the warning goes into the catalog and the artist is asked for a screenshot along with everyone else.
 
 Do not edit it by hand. Look at the theme's preview, then:
 

@@ -23,7 +23,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # A build after a validation rule change re-clones and re-checks every theme, wallpapers
+    # included; the cache below is saved even then, so a run that is cut short is not lost.
+    timeout-minutes: 120
     environment: R2-prod
     steps:
       - uses: actions/checkout@v5
@@ -37,7 +39,7 @@ jobs:
           cache: pnpm
 
       - name: Restore build cache
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: .work
           key: catalog-work-${{ github.run_id }}
@@ -51,6 +53,15 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CDN_BASE_URL: ${{ vars.CDN_BASE_URL }}
         run: pnpm build
+
+      # Also when the build failed or timed out: each theme's result is written as it finishes,
+      # so the next run picks up where this one stopped instead of starting over.
+      - name: Save build cache
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: .work
+          key: catalog-work-${{ github.run_id }}
 
       - name: Upload to R2
         if: ${{ vars.R2_BUCKET != '' }}

@@ -38,12 +38,14 @@ import {
 	previewIsWallpaper,
 	previewRequired,
 	repoFindings,
+	settlePreviewVerdict,
 	REPO_META_CODES,
 	deriveTags,
 	renderDigest,
 	installedChanges,
 	ISSUE_COMMENT_LIMIT,
-	type FileChange
+	type FileChange,
+	type PreviewVerdict
 } from '@omarchy-themes/validator';
 import {
 	CDN_BASE_URL,
@@ -86,6 +88,8 @@ interface CacheRecord {
 		height: number;
 		placeholder: string;
 	} | null;
+	/** the preview file last compared with the wallpapers, and what came of it */
+	previewVerdict?: PreviewVerdict;
 	/** last catalog entry published for this slug; only used when the build cannot reach the repo */
 	lastGood?: CatalogThemeT;
 }
@@ -245,8 +249,12 @@ async function buildOne(entry: RegistryEntry): Promise<Outcome> {
 				expectedRepoId: entry.repo_id ?? null,
 				takenSlugs,
 				probeImage,
-				sampleImage
+				sampleImage,
+				// Comparing a preview with every wallpaper is the costly part of validation: only
+				// for a preview file this build has not judged before, never for all of them again.
+				judgedPreview: cached?.previewVerdict?.blob ?? true
 			});
+			const previewVerdict = settlePreviewVerdict(report, cached?.previewVerdict);
 			const previewAbs =
 				report.facts.preview_path &&
 				!report.errors.some((e) => e.path === report.facts.preview_path)
@@ -258,6 +266,7 @@ async function buildOne(entry: RegistryEntry): Promise<Outcome> {
 				validator: VALIDATOR,
 				report,
 				preview,
+				...(previewVerdict ? { previewVerdict } : {}),
 				...(cached?.lastGood ? { lastGood: cached.lastGood } : {})
 			};
 		} finally {
@@ -404,7 +413,10 @@ const report = {
 		outcomes.flatMap((o) => (o.status === 'hidden' ? [[o.slug, o.reason]] : []))
 	),
 	warnings: Object.fromEntries(
-		outcomes.flatMap((o) => (o.status === 'ok' && o.warnings ? [[o.slug, o.theme.warnings]] : []))
+		// what the catalog says, which includes a curator's flag on a theme with no other warning
+		outcomes.flatMap((o) =>
+			o.status === 'ok' && o.theme.warnings.length ? [[o.slug, o.theme.warnings]] : []
+		)
 	)
 };
 // For maintainers (run summary and saved run files), not published: it sits outside dist/v1/.

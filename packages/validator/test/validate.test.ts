@@ -9,6 +9,7 @@ import {
 	previewIsWallpaper,
 	previewRequired,
 	repoFindings,
+	settlePreviewVerdict,
 	validateTheme
 } from '../src/validate.ts';
 import type { RepoMeta } from '../src/github.ts';
@@ -589,6 +590,44 @@ describe('repoFindings', () => {
 			]);
 			expect(await codes({ rejectedPreview: ['0'.repeat(40)] })).toEqual([]); // a new file
 			expect(await codes({ rejectedPreview: [blob], acceptedPreview: true })).toEqual([]);
+		});
+
+		it('compares a preview with the wallpapers once per file, as the build asks', async () => {
+			const run = (dir: string, judgedPreview: string | true) =>
+				validateTheme({
+					dir,
+					repoUrl: 'https://github.com/x/omarchy-fixture-theme',
+					meta: meta(),
+					probeImage: probe,
+					sampleImage,
+					judgedPreview
+				});
+			const flagged = (r: { warnings: { code: string }[] }) =>
+				r.warnings.some((w) => w.code === 'PREVIEW_IS_WALLPAPER');
+			const dir = await theme('wall-once', 'night');
+			const blob = gitBlobId(Buffer.from('night'));
+
+			// nothing known about the theme: the preview is taken as it is
+			const first = await run(dir, true);
+			expect(flagged(first)).toBe(false);
+			expect(settlePreviewVerdict(first, undefined)).toEqual({ blob, wallpaper: null });
+
+			// the artist pushed a different file: it is compared, and the result remembered
+			const changed = await run(dir, '0'.repeat(40));
+			expect(flagged(changed)).toBe(true);
+			const verdict = settlePreviewVerdict(changed, { blob: '0'.repeat(40), wallpaper: null })!;
+			expect(verdict).toMatchObject({ blob });
+			expect(verdict.wallpaper).toContain('backgrounds/1-night.jpg');
+
+			// the same file on a later run: not compared again, but the finding is still there
+			const again = await run(dir, blob);
+			expect(flagged(again)).toBe(false);
+			expect(settlePreviewVerdict(again, verdict)).toBe(verdict);
+			expect(flagged(again)).toBe(true);
+			expect(again.warnings.at(-1)).toMatchObject({
+				path: 'preview.png',
+				message: verdict.wallpaper
+			});
 		});
 
 		it("applies the maintainers' say for a listed theme: accepted wins, flagged adds", async () => {

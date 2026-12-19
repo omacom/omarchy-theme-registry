@@ -82,6 +82,12 @@ export interface ValidateOptions {
 	 * file is judged afresh. Accepting wins.
 	 */
 	rejectedPreview?: readonly string[] | true;
+	/**
+	 * Do not compare the preview with the wallpapers again: the git blob id of a preview already
+	 * judged, or `true` for whatever is there. The comparison reads every wallpaper, so the
+	 * catalog build makes it once per preview file (see `settlePreviewVerdict`), not once per build.
+	 */
+	judgedPreview?: string | true;
 }
 
 /** The id git gives a file with these bytes (`git hash-object`), as GitHub's tree API reports it. */
@@ -468,7 +474,8 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 				`A maintainer looked at ${previewPath} and it does not show the theme in use: a preview should be a screenshot of your desktop with the theme applied, not a wallpaper, a poster, a collage or a palette card. Open a few apps (a terminal, an editor, the Omarchy menu), take a screenshot of the whole screen and save that as ${previewPath}.`,
 				previewPath
 			);
-		if (opts.sampleImage && !accepted && !rejected && pf.bytes <= LIMITS.imageBytes) {
+		const judged = opts.judgedPreview === true || opts.judgedPreview === previewBlob;
+		if (opts.sampleImage && !accepted && !rejected && !judged && pf.bytes <= LIMITS.imageBytes) {
 			const wallpaper = await wallpaperUsedAsPreview(
 				opts.dir,
 				previewPath,
@@ -561,6 +568,43 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 			total_bytes: tree.totalBytes
 		}
 	};
+}
+
+/** What the build remembers about a listed theme's preview, so it is compared only once. */
+export interface PreviewVerdict {
+	/** git blob id of the preview file this is about */
+	blob: string;
+	/** the `PREVIEW_IS_WALLPAPER` message when it was found to be the wallpaper, else null */
+	wallpaper: string | null;
+}
+
+/**
+ * The build's side of `judgedPreview`. Given the report of a run that was told what had been
+ * judged before (`previous?.blob ?? true`), returns what to remember next time and restores the
+ * finding the skipped comparison would have made:
+ *
+ * - the same file as before: the earlier verdict stands;
+ * - a different file: the comparison ran on it just now, and its result is the new verdict;
+ * - nothing known (a theme the build has not kept a verdict for): the preview is taken as it is
+ *   and not compared. It was checked when the theme was submitted, and themes listed before the
+ *   check existed are named in `overrides/wallpaper-previews.json` instead.
+ */
+export function settlePreviewVerdict(
+	report: ValidationReport,
+	previous: PreviewVerdict | undefined
+): PreviewVerdict | null {
+	const blob = report.facts.preview_blob;
+	if (!blob) return null;
+	const found = report.warnings.find((w) => w.code === 'PREVIEW_IS_WALLPAPER');
+	if (!previous) return { blob, wallpaper: null };
+	if (previous.blob !== blob) return { blob, wallpaper: found?.message ?? null };
+	if (previous.wallpaper && !found)
+		report.warnings.push({
+			code: 'PREVIEW_IS_WALLPAPER',
+			message: previous.wallpaper,
+			...(report.facts.preview_path ? { path: report.facts.preview_path } : {})
+		});
+	return previous;
 }
 
 /** Whether listed themes are held to the preview rule yet (`PREVIEW_REQUIRED_FROM`). */
