@@ -71,3 +71,9 @@ export {
 	type ImageSample,
 	type WallpaperMatch
 } from './preview-match.ts';
+export {
+	submissionComment,
+	submissionPrBody,
+	type PrBodyInput,
+	type SubmissionCommentInput
+} from './pr-body.ts';

@@ -61,7 +61,6 @@ jobs:
       name: ${{ steps.validate.outputs.name }}
       repo: ${{ steps.validate.outputs.repo }}
       owner: ${{ steps.validate.outputs.owner }}
-      preview: ${{ steps.validate.outputs.preview }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -91,13 +90,13 @@ jobs:
           if [ "$ACCEPT_PREVIEW" = 'true' ]; then accept=(--accept-preview); fi
           node scripts/submit.ts --issue-body-file body.md --submitted-by "$SUBMITTER" --write --json "${accept[@]}" > result.json
           jq -r .markdown result.json > report.md
+          jq -r '.pr_markdown // empty' result.json > pr-body.md
           {
             echo "ok=$(jq -r .ok result.json)"
             echo "slug=$(jq -r '.slug // empty' result.json)"
             echo "name=$(jq -r '.name // empty' result.json)"
             echo "repo=$(jq -r '.repo // empty' result.json)"
             echo "owner=$(jq -r .owner_verified result.json)"
-            echo "preview=$(jq -r '.report.facts.preview_path // empty' result.json)"
           } >> "$GITHUB_OUTPUT"
           cat report.md >> "$GITHUB_STEP_SUMMARY"
 
@@ -106,6 +105,7 @@ jobs:
           name: submission
           path: |
             report.md
+            pr-body.md
             themes/${{ steps.validate.outputs.slug }}.json
           if-no-files-found: ignore
           retention-days: 3
@@ -168,9 +168,7 @@ jobs:
         env:
           SLUG: ${{ needs.validate.outputs.slug }}
           NAME: ${{ needs.validate.outputs.name }}
-          REPO: ${{ needs.validate.outputs.repo }}
           OWNER: ${{ needs.validate.outputs.owner }}
-          PREVIEW: ${{ needs.validate.outputs.preview }}
         run: |
           git config user.name 'omarchy-themes-bot'
           git config user.email 'omarchy-themes-bot@users.noreply.github.com'
@@ -180,26 +178,11 @@ jobs:
           git commit -m "Add theme: $NAME ($SLUG)" -m "Submitted by @$SUBMITTER in #$ISSUE"
           git push --force origin "$BRANCH"
 
+          # submit.ts wrote the description: preview, facts, warnings, wallpapers.
           {
             echo "Closes #$ISSUE"
             echo
-            echo "Adds \`themes/$SLUG.json\` for \`$NAME\`, submitted by @$SUBMITTER."
-            echo
-            echo "**Theme repository:** [${REPO#https://github.com/}]($REPO)"
-            echo
-            if [ "$OWNER" = 'true' ]; then
-              echo 'The submitter owns the repository.'
-            else
-              echo 'The submitter could not be verified as the repository owner; check before merging.'
-            fi
-            echo
-            if [ -n "$PREVIEW" ]; then
-              echo "**Preview** — it should show the desktop with apps open, not only a wallpaper, a poster or a palette card:"
-              echo
-              echo "![$PREVIEW]($REPO/raw/HEAD/$PREVIEW)"
-              echo
-            fi
-            cat report.md
+            cat pr-body.md
           } > pr.md
 
           PR=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number')

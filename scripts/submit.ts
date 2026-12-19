@@ -17,8 +17,9 @@ import {
 	assignSlug,
 	deriveSlug,
 	parseIssueForm,
-	reportToMarkdown,
 	repoFindings,
+	submissionComment,
+	submissionPrBody,
 	validateTheme
 } from '@omarchy-themes/validator';
 import { RegistryEntry, type Finding, type ValidationReport } from '@omarchy-themes/schema';
@@ -63,6 +64,8 @@ interface Result {
 	errors: Finding[];
 	report: ValidationReport | null;
 	markdown: string;
+	/** description for the submission's pull request, when an entry was produced */
+	pr_markdown: string | null;
 }
 
 const submittedBy = args['submitted-by'];
@@ -89,7 +92,8 @@ const result: Result = {
 	file: null,
 	errors: [],
 	report: null,
-	markdown: ''
+	markdown: '',
+	pr_markdown: null
 };
 
 const fail = (code: string, message: string) => result.errors.push({ code, message });
@@ -103,6 +107,8 @@ else if (!canon)
 	);
 
 const registry = await loadRegistry();
+/** the commit that was cloned and validated, when it got that far */
+let validatedSha: string | null = null;
 
 if (canon) {
 	result.repo = canon;
@@ -134,6 +140,8 @@ if (canon) {
 		result.derived_slug = deriveSlug(result.repo);
 		const slug = assignSlug(result.repo, meta.owner, takenSlugs);
 		const co = await cloneRepo(result.repo);
+		const sha = co.sha;
+		validatedSha = sha;
 		try {
 			result.report = await validateTheme({
 				dir: co.dir,
@@ -169,6 +177,18 @@ if (canon) {
 			if (parsed.success) {
 				result.entry = parsed.data;
 				result.ok = true;
+				result.pr_markdown = submissionPrBody({
+					slug: result.slug,
+					derivedSlug: result.derived_slug,
+					name: result.name,
+					repo: result.repo,
+					sha,
+					submittedBy,
+					ownerVerified: result.owner_verified,
+					meta,
+					report: result.report,
+					previewAccepted: Boolean(parsed.data.accepted_preview)
+				});
 				if (args.write) {
 					result.file = join(THEMES_DIR, `${result.slug}.json`);
 					await writeJson(result.file, result.entry);
@@ -181,7 +201,18 @@ if (canon) {
 	}
 }
 
-result.markdown = toMarkdown(result);
+result.markdown = submissionComment({
+	ok: result.ok,
+	name: result.name,
+	slug: result.slug,
+	derivedSlug: result.derived_slug,
+	repo: result.repo,
+	sha: validatedSha,
+	ownerVerified: result.owner_verified,
+	errors: result.errors,
+	report: result.report,
+	previewAccepted: Boolean(result.entry?.accepted_preview)
+});
 if (args.json) console.log(JSON.stringify(result, null, 2));
 else console.log(result.markdown);
 
@@ -191,46 +222,4 @@ function titleCase(slug: string): string {
 		.filter(Boolean)
 		.map((w) => w[0]!.toUpperCase() + w.slice(1))
 		.join(' ');
-}
-
-function toMarkdown(r: Result): string {
-	const lines: string[] = [];
-	if (r.report) {
-		lines.push(reportToMarkdown(r.report, `Submission of \`${r.slug}\``));
-	} else {
-		lines.push(`### Submission: ❌ needs changes`);
-	}
-	if (r.errors.length) {
-		lines.push('', '**Errors (must fix):**');
-		for (const f of r.errors) lines.push(`- \`${f.code}\` — ${f.message}`);
-	}
-	lines.push('');
-	if (r.slug && r.derived_slug && r.slug !== r.derived_slug)
-		lines.push(
-			`\`${r.derived_slug}\` is already the name of another theme, so this one installs as \`${r.slug}\`: \`omarchy theme install ${r.slug}\`.`,
-			''
-		);
-	if (r.entry?.accepted_preview)
-		lines.push(
-			'A maintainer accepted the preview as it is. That holds for this file: a preview pushed later is checked again.',
-			''
-		);
-	if (r.ok) {
-		lines.push(
-			r.owner_verified
-				? `Submitted by the repository owner — this will be published once a maintainer merges the pull request.`
-				: `The submitter does not appear to own \`${r.repo}\` (or is a private org member), so a maintainer will confirm the listing before merging.`
-		);
-	} else {
-		lines.push(
-			'Fix the errors in the theme repository, then comment `/recheck` on this issue to run validation again.',
-			...(r.report?.errors.some((e) => e.code === 'PREVIEW_IS_WALLPAPER')
-				? [
-						'',
-						'If the preview already is a screenshot of the theme in use and was flagged by mistake, say so here and a maintainer will look at it.'
-					]
-				: [])
-		);
-	}
-	return lines.join('\n');
 }

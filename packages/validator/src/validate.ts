@@ -379,7 +379,7 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 	if (backgrounds.totalBytes > THRESHOLDS.backgroundsTotalBytes)
 		r.warn(
 			'BACKGROUNDS_LARGE',
-			`backgrounds/ is ${fmtMb(backgrounds.totalBytes)}; re-encode with: magick in.png -strip -resize '3840>' -quality 82 out.webp`
+			`backgrounds/ is ${fmtMb(backgrounds.totalBytes)}; re-encode with: \`magick in.png -strip -resize '3840>' -quality 82 out.webp\``
 		);
 	for (const f of [...backgrounds.companions, ...backgrounds.orphans])
 		if (f.bytes > LIMITS.imageBytes)
