@@ -2,7 +2,7 @@
 
 Curator-only settings that sit on top of the registry entries. They are applied when the catalog is built and are never touched by submissions, so re-submitting a theme cannot undo a curator decision. Edit these files by hand (or via a pull request); the build workflow picks them up on push to `master`.
 
-Both files are validated against `Overrides` in `packages/schema/src/index.ts`. A slug must be a valid theme slug (`^[a-z0-9_][a-z0-9._+-]*$`, the same rule Omarchy applies to install names); unknown keys are rejected.
+The files are validated against `Overrides` in `packages/schema/src/index.ts`. A slug must be a valid theme slug (`^[a-z0-9_][a-z0-9._+-]*$`, the same rule Omarchy applies to install names); unknown keys are rejected.
 
 ## `featured.json`
 
@@ -26,6 +26,21 @@ An object of `slug → reason`. A hidden theme is left out of the catalog but ke
 ```
 
 The reason is for maintainers and appears in `dist/report.json` under `hidden`; it is not published to the site.
+
+## `wallpaper-previews.json`
+
+An object of `slug → git blob id of the preview`. The validator flags a preview that is mostly one of the theme's own wallpapers (`PREVIEW_IS_WALLPAPER`), but it cannot tell for a collage of wallpapers, a poster, or a wallpaper that was edited or is not in `backgrounds/`. List those here and the build flags them the same way: the warning goes into the catalog and the artist is asked for a screenshot along with everyone else.
+
+Do not edit it by hand. Look at the theme's preview, then:
+
+```sh
+just flag-preview some-theme another-theme
+just flag-preview --remove some-theme
+```
+
+The opposite case, a good preview the validator flags, is not an override file: it is recorded on the theme's own entry. For a listed theme run `just accept-preview some-theme` and push; for a submission, comment `/accept-preview` on its issue. Accepting a theme removes it from this file, and flagging one withdraws its acceptance.
+
+The id is that of the preview file the repository has at that moment, so the entry applies only to the preview you looked at. When the artist pushes a different `preview.png` it stops applying by itself, and the validator judges the new one; stale entries are harmless and can be removed whenever.
 
 ## Slugs, not names
 

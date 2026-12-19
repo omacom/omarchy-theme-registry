@@ -1,8 +1,12 @@
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { basename, extname } from 'node:path';
 import {
+	BACKGROUND_COMPANION_STILL_EXTENSIONS,
 	BUILTIN_THEMES,
 	LIMITS,
 	PALETTE_LEGACY_ALIASES,
+	PREVIEW_REQUIRED_FROM,
 	PALETTE_REQUIRED_KEYS,
 	THRESHOLDS,
 	type Finding,
@@ -29,6 +33,7 @@ import {
 	parseColorsToml,
 	type PaletteResult
 } from './palette.ts';
+import { SAMPLE_SIZE, matchWallpapers, type ImageSample } from './preview-match.ts';
 import { deriveSlug, isValidSlug } from './slug.ts';
 
 export interface ValidateOptions {
@@ -52,6 +57,29 @@ export interface ValidateOptions {
 	expectedRepoId?: number | null;
 	/** image dimension probe; injected so the validator has no hard dependency on sharp */
 	probeImage?: (absPath: string) => Promise<{ width: number; height: number } | null>;
+	/**
+	 * The image scaled down to fit `size`×`size` at its own aspect ratio, as RGB, or null if it
+	 * can't be decoded. Injected like `probeImage`; without it the preview is not compared to the
+	 * wallpapers.
+	 */
+	sampleImage?: (absPath: string, size: number) => Promise<ImageSample | null>;
+	/**
+	 * Validating a submission rather than a listed theme. A preview that is only the wallpaper
+	 * (`PREVIEW_IS_WALLPAPER`) then blocks; for a theme already listed it stays a warning, so the
+	 * rule takes nothing off the marketplace.
+	 */
+	submission?: boolean;
+	/**
+	 * A maintainer accepted the preview although the validator takes it for the wallpaper: the
+	 * git blob id of the file they accepted (the registry entry's `accepted_preview`), or `true`
+	 * to accept the one in `dir` now. No `PREVIEW_IS_WALLPAPER` then, unless the file changed.
+	 */
+	acceptedPreview?: string | true;
+}
+
+/** The id git gives a file with these bytes (`git hash-object`), as GitHub's tree API reports it. */
+export function gitBlobId(bytes: Uint8Array): string {
+	return createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
 }
 
 class Report {
@@ -67,6 +95,32 @@ class Report {
 
 function fmtMb(bytes: number): string {
 	return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/**
+ * The still in `backgrounds/` the preview mostly consists of, if it is just the wallpapers
+ * (`THRESHOLDS.previewWallpaperShare`): it shows them and nothing of the theme applied to Omarchy.
+ */
+async function wallpaperUsedAsPreview(
+	dir: string,
+	previewPath: string,
+	wallpapers: { path: string; bytes: number }[],
+	sampleImage: NonNullable<ValidateOptions['sampleImage']>
+): Promise<string | null> {
+	const preview = await sampleImage(`${dir}/${previewPath}`, SAMPLE_SIZE);
+	if (!preview) return null;
+	const stills = new Set<string>(BACKGROUND_COMPANION_STILL_EXTENSIONS);
+	const paths: string[] = [];
+	const samples: ImageSample[] = [];
+	for (const f of wallpapers) {
+		if (!stills.has(extname(f.path).slice(1)) || f.bytes > LIMITS.imageBytes) continue;
+		const sample = await sampleImage(`${dir}/${f.path}`, SAMPLE_SIZE);
+		if (!sample) continue;
+		paths.push(f.path);
+		samples.push(sample);
+	}
+	const match = matchWallpapers(preview, samples);
+	return match.share >= THRESHOLDS.previewWallpaperShare ? paths[match.best]! : null;
 }
 
 /** Every code `repoFindings` can produce. */
@@ -353,6 +407,7 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 
 	// ── preview ────────────────────────────────────────────────────────────
 	const previewPath = findPreview(tree);
+	let previewBlob: string | null = null;
 	if (!previewPath) {
 		r.error(
 			'PREVIEW_MISSING',
@@ -360,6 +415,11 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 		);
 	} else {
 		const pf = tree.files.find((f) => f.path === previewPath)!;
+		if (pf.bytes <= LIMITS.imageBytes)
+			previewBlob = gitBlobId(await readFile(`${opts.dir}/${previewPath}`));
+		const accepted =
+			opts.acceptedPreview === true ||
+			(opts.acceptedPreview !== undefined && opts.acceptedPreview === previewBlob);
 		if (pf.bytes > LIMITS.imageBytes)
 			r.error(
 				'IMAGE_TOO_LARGE',
@@ -389,6 +449,19 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 						`Preview is ${dims.width}×${dims.height}; a 16:9 screenshot fits the gallery best.`,
 						previewPath
 					);
+			}
+		}
+		if (opts.sampleImage && !accepted && pf.bytes <= LIMITS.imageBytes) {
+			const wallpaper = await wallpaperUsedAsPreview(
+				opts.dir,
+				previewPath,
+				backgrounds.usable,
+				opts.sampleImage
+			);
+			if (wallpaper) {
+				const message = `${previewPath} is mostly the wallpaper ${wallpaper}, so it does not show what the theme looks like in use. Open a few apps (a terminal, an editor, the Omarchy menu), take a screenshot of the whole screen and save that as ${previewPath}.`;
+				if (opts.submission) r.error('PREVIEW_IS_WALLPAPER', message, previewPath);
+				else r.warn('PREVIEW_IS_WALLPAPER', message, previewPath);
 			}
 		}
 	}
@@ -463,6 +536,7 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 				total_bytes: backgrounds.totalBytes
 			},
 			preview_path: previewPath,
+			preview_blob: previewBlob,
 			installed_files: installed,
 			has_readme: hasReadme,
 			has_license_file: hasLicenseFile,
@@ -470,6 +544,32 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 			total_bytes: tree.totalBytes
 		}
 	};
+}
+
+/** Whether listed themes are held to the preview rule yet (`PREVIEW_REQUIRED_FROM`). */
+export function previewRequired(now: Date = new Date()): boolean {
+	return now.toISOString().slice(0, 10) >= PREVIEW_REQUIRED_FROM;
+}
+
+/** What a theme left out of the catalog for its preview is told. */
+export const PREVIEW_REQUIRED_MESSAGE =
+	"The preview is mostly one of the theme's wallpapers, and every theme on the marketplace needs one that shows it in use. Open a few apps (a terminal, an editor, the Omarchy menu), take a screenshot of the whole screen and save it as preview.png.";
+
+/**
+ * Whether a listed theme's preview counts as just the wallpaper, with the maintainers' say on
+ * top of the validator's: a preview accepted in the registry entry is fine, one a curator listed
+ * in `overrides/wallpaper-previews.json` is not. Both name one preview file by its git blob id
+ * and stop applying when the repository has a different one; accepting wins over flagging.
+ */
+export function previewIsWallpaper(
+	report: ValidationReport,
+	say: { accepted?: string | undefined; flagged?: string | undefined }
+): boolean {
+	const blob = report.facts.preview_blob;
+	if (blob && say.accepted === blob) return false;
+	if ([...report.errors, ...report.warnings].some((f) => f.code === 'PREVIEW_IS_WALLPAPER'))
+		return true;
+	return Boolean(blob) && say.flagged === blob;
 }
 
 /** Render a report as Markdown for PR comments and CLI output. */

@@ -40,6 +40,14 @@ validate-changed:
 submit repo login *args:
     node scripts/submit.ts --repo {{ repo }} --submitted-by {{ login }} {{ args }}
 
+# Flag listed themes whose preview is just the wallpaper though the validator misses it (--remove to undo)
+flag-preview *args:
+    node scripts/flag-preview.ts {{ args }}
+
+# Accept the preview of listed themes the validator wrongly takes for the wallpaper (--remove to undo)
+accept-preview *args:
+    node scripts/flag-preview.ts --accept {{ args }}
+
 # Full catalog build into dist/v1 (clones every repo; cached in .work/)
 build:
     pnpm build

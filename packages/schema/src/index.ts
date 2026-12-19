@@ -44,14 +44,30 @@ export const RegistryEntry = z.strictObject({
 	name: z.string().trim().min(1).max(60),
 	submitted_by: z.union([GithubLogin, z.literal('import')]),
 	added_at: isoDate,
-	tags: z.array(z.string().regex(TAG_RE)).max(MAX_TAGS).optional()
+	tags: z.array(z.string().regex(TAG_RE)).max(MAX_TAGS).optional(),
+	/**
+	 * Git blob id of a preview a maintainer looked at and accepted although the validator takes it
+	 * for the wallpaper (`/accept-preview` on the submission, or `just accept-preview`). It holds
+	 * for that file only: a preview pushed later is judged afresh.
+	 */
+	accepted_preview: z
+		.string()
+		.regex(/^[0-9a-f]{40}$/)
+		.optional()
 });
 export type RegistryEntry = z.infer<typeof RegistryEntry>;
 
 /** `overrides/*.json` — curator-only fields that a re-submission can never overwrite. */
 export const Overrides = z.strictObject({
 	featured: z.array(Slug).default([]),
-	hidden: z.record(Slug, z.string().min(1)).default({})
+	hidden: z.record(Slug, z.string().min(1)).default({}),
+	/**
+	 * Themes whose preview a curator judged to be just the wallpaper (a collage, a poster, an
+	 * edited wallpaper) though the validator does not catch it: slug → git blob id of that
+	 * preview file. The build flags the theme `PREVIEW_IS_WALLPAPER` for as long as its preview
+	 * is still that file, so the entry stops applying by itself when the artist replaces it.
+	 */
+	wallpaper_previews: z.record(Slug, z.string().regex(/^[0-9a-f]{40}$/)).default({})
 });
 export type Overrides = z.infer<typeof Overrides>;
 
@@ -163,6 +179,8 @@ export const ValidationReport = z.strictObject({
 			total_bytes: z.int().nonnegative()
 		}),
 		preview_path: z.string().nullable(),
+		/** git blob id of that file, as GitHub's tree API reports it */
+		preview_blob: z.string().nullable(),
 		/** what `omarchy theme install <name>` checks out; see `installedFiles` */
 		installed_files: z.array(z.string()),
 		has_readme: z.boolean(),

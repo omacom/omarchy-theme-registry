@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { Overrides, RegistryEntry, type RegistryEntry as Entry } from '@omarchy-themes/schema';
-import type { DigestTheme } from '@omarchy-themes/validator';
+import type { DigestTheme, ImageSample } from '@omarchy-themes/validator';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const THEMES_DIR = join(ROOT, 'themes');
@@ -66,6 +66,7 @@ const VALIDATION_SOURCES = [
 	'packages/validator/src/validate.ts',
 	'packages/validator/src/inspect.ts',
 	'packages/validator/src/palette.ts',
+	'packages/validator/src/preview-match.ts',
 	'packages/validator/src/slug.ts',
 	'packages/schema/src/constants.ts',
 	'packages/schema/src/index.ts'
@@ -130,7 +131,11 @@ export async function loadRegistry(): Promise<Entry[]> {
 export async function loadOverrides(): Promise<Overrides> {
 	const featured = await readJsonOr<string[]>(join(OVERRIDES_DIR, 'featured.json'), []);
 	const hidden = await readJsonOr<Record<string, string>>(join(OVERRIDES_DIR, 'hidden.json'), {});
-	return Overrides.parse({ featured, hidden });
+	const wallpaper_previews = await readJsonOr<Record<string, string>>(
+		join(OVERRIDES_DIR, 'wallpaper-previews.json'),
+		{}
+	);
+	return Overrides.parse({ featured, hidden, wallpaper_previews });
 }
 
 export async function probeImage(
@@ -140,6 +145,25 @@ export async function probeImage(
 		const m = await sharp(absPath, { limitInputPixels: false }).metadata();
 		if (!m.width || !m.height) return null;
 		return { width: m.width, height: m.height };
+	} catch {
+		return null;
+	}
+}
+
+/** `ValidateOptions.sampleImage`: the image fitted inside `size`×`size`, as raw RGB. */
+export async function sampleImage(absPath: string, size: number): Promise<ImageSample | null> {
+	try {
+		// No pixel limit of our own: wallpapers over LIMITS.imagePixels are listed today, and one
+		// of those is as likely to be the preview as any other.
+		const { data, info } = await sharp(absPath)
+			.rotate()
+			.resize(size, size, { fit: 'inside' })
+			.flatten({ background: '#000000' })
+			.toColourspace('srgb')
+			.raw()
+			.toBuffer({ resolveWithObject: true });
+		if (info.channels !== 3) return null;
+		return { width: info.width, height: info.height, data: new Uint8Array(data) };
 	} catch {
 		return null;
 	}

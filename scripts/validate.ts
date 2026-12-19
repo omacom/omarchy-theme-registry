@@ -17,10 +17,11 @@ import {
 	cloneRepo,
 	deriveSlug,
 	reportToMarkdown,
+	previewRequired,
 	validateTheme
 } from '@omarchy-themes/validator';
 import type { ValidationReport } from '@omarchy-themes/schema';
-import { githubToken, loadOverrides, loadRegistry, log, probeImage } from './lib.ts';
+import { githubToken, loadOverrides, loadRegistry, log, probeImage, sampleImage } from './lib.ts';
 
 const exec = promisify(execFile);
 const args = process.argv.slice(2);
@@ -43,7 +44,8 @@ async function overrideProblems(): Promise<string[]> {
 		slugs.filter((s) => !bySlug.has(s)).map((s) => `${file}: \`${s}\` is not in themes/`);
 	return [
 		...unknown('featured.json', overrides.featured),
-		...unknown('hidden.json', Object.keys(overrides.hidden))
+		...unknown('hidden.json', Object.keys(overrides.hidden)),
+		...unknown('wallpaper-previews.json', Object.keys(overrides.wallpaper_previews))
 	];
 }
 
@@ -109,8 +111,13 @@ for (const { repo, slug } of repos) {
 				repoUrl: repo,
 				meta,
 				...(listed ? { slug: entry.slug, expectedRepoId: entry.repo_id ?? null } : {}),
+				...(listed && entry.accepted_preview ? { acceptedPreview: entry.accepted_preview } : {}),
 				takenSlugs: registry.filter((e) => e.slug !== slug).map((e) => e.slug),
-				probeImage
+				probeImage,
+				sampleImage,
+				// Not listed yet: judge it as the submission form would. Listed themes are held to
+				// the preview rule from PREVIEW_REQUIRED_FROM, as in the build.
+				submission: !listed || previewRequired()
 			});
 		} finally {
 			await co.cleanup();

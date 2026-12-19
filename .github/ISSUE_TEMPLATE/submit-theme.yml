@@ -35,6 +35,8 @@ body:
     attributes:
       label: Before you submit
       options:
+        - label: '`preview.png` is a screenshot of my Omarchy desktop with a few apps open, not just the wallpaper.'
+          required: true
         - label: The preview and backgrounds contain no personal information (usernames, private windows, etc.).
           required: true
         - label: I made this theme, or have permission to list it and its wallpapers.

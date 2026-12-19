@@ -260,8 +260,22 @@ export const LIMITS = {
 export const THRESHOLDS = {
 	backgroundsTotalBytes: 25 * 1024 * 1024,
 	backgroundBytes: 8 * 1024 * 1024,
+	/**
+	 * A preview is "just the wallpaper" when at least this share of it is the theme's wallpapers
+	 * with nothing the size of a window over them (`matchWallpapers`). Set from the listed themes:
+	 * high enough that a desktop with even a couple of small windows open stays under it, which
+	 * leaves out some wallpaper-only previews whose wallpaper was edited or re-rendered.
+	 */
+	previewWallpaperShare: 0.85,
 	newForDays: 14
 } as const;
+
+/**
+ * From this day (UTC) a listed theme whose preview is just the wallpaper is left out of the
+ * catalog, like a new submission is refused: `PREVIEW_IS_WALLPAPER` becomes an error for
+ * everyone. Until then it is a warning and the artist is asked for a screenshot, with this date.
+ */
+export const PREVIEW_REQUIRED_FROM = '2027-01-08';
 
 /** Catalog contract version. Bump only on breaking changes to the catalog shape. */
 export const CATALOG_SCHEMA_VERSION = 1;

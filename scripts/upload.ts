@@ -26,7 +26,7 @@ import {
 	PutObjectCommand,
 	S3Client
 } from '@aws-sdk/client-s3';
-import { DIST_DIR, log, mapLimit } from './lib.ts';
+import { DIST_DIR, log, mapLimit, readJsonOr } from './lib.ts';
 
 const dryRun = process.argv.includes('--dry-run');
 const force = process.argv.includes('--force');
@@ -92,10 +92,24 @@ if (client) {
 	} while (token);
 
 	const listedBefore = existing.filter((k) => /^v1\/themes\/[^/]+\.json$/.test(k)).length;
-	const lost = listedBefore - live.size;
+	// Themes left out only for their preview are a dated rule taking effect (PREVIEW_REQUIRED_FROM),
+	// which can take many off at once; they are not the accident this guards against.
+	// Only those live until now count: one left out by an earlier build is not lost by this one.
+	const report = await readJsonOr<{
+		problems?: { slug: string; status: string; errors?: string[] }[];
+	}>(join(DIST_DIR, 'report.json'), {});
+	const liveBefore = new Set(existing);
+	const forPreview = (report.problems ?? []).filter(
+		(p) =>
+			p.status === 'excluded' &&
+			p.errors?.length &&
+			p.errors.every((e) => e.startsWith('PREVIEW_IS_WALLPAPER')) &&
+			liveBefore.has(`v1/themes/${p.slug}.json`)
+	).length;
+	const lost = listedBefore - live.size - forPreview;
 	if (!force && lost > MAX_SHRINK_COUNT && lost > listedBefore * MAX_SHRINK) {
 		log(
-			`Refusing to publish: this build lists ${live.size} themes, ${lost} fewer than the ${listedBefore} live now. ` +
+			`Refusing to publish: this build lists ${live.size} themes, ${listedBefore - live.size} fewer than the ${listedBefore} live now (${forPreview} of them left out for their preview, which is expected). ` +
 				'That looks like a broken build rather than artists; the live catalog is left as it is. ' +
 				'Run with --force if the drop is intended.'
 		);

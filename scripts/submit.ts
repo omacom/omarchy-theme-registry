@@ -28,6 +28,7 @@ import {
 	githubToken,
 	loadRegistry,
 	probeImage,
+	sampleImage,
 	writeJson
 } from './lib.ts';
 
@@ -37,6 +38,8 @@ const { values: args } = parseArgs({
 		name: { type: 'string' },
 		'submitted-by': { type: 'string' },
 		'issue-body-file': { type: 'string' },
+		// a maintainer looked at the preview and accepts it (`/accept-preview` on the issue)
+		'accept-preview': { type: 'boolean', default: false },
 		write: { type: 'boolean', default: false },
 		json: { type: 'boolean', default: false }
 	}
@@ -138,7 +141,10 @@ if (canon) {
 				slug,
 				meta,
 				takenSlugs,
-				probeImage
+				probeImage,
+				sampleImage,
+				submission: true,
+				...(args['accept-preview'] ? { acceptedPreview: true as const } : {})
 			});
 		} finally {
 			await co.cleanup();
@@ -155,7 +161,10 @@ if (canon) {
 				repo_id: meta.id,
 				name: result.name,
 				submitted_by: submittedBy,
-				added_at: new Date().toISOString().slice(0, 10)
+				added_at: new Date().toISOString().slice(0, 10),
+				...(args['accept-preview'] && result.report.facts.preview_blob
+					? { accepted_preview: result.report.facts.preview_blob }
+					: {})
 			});
 			if (parsed.success) {
 				result.entry = parsed.data;
@@ -201,6 +210,11 @@ function toMarkdown(r: Result): string {
 			`\`${r.derived_slug}\` is already the name of another theme, so this one installs as \`${r.slug}\`: \`omarchy theme install ${r.slug}\`.`,
 			''
 		);
+	if (r.entry?.accepted_preview)
+		lines.push(
+			'A maintainer accepted the preview as it is. That holds for this file: a preview pushed later is checked again.',
+			''
+		);
 	if (r.ok) {
 		lines.push(
 			r.owner_verified
@@ -209,7 +223,13 @@ function toMarkdown(r: Result): string {
 		);
 	} else {
 		lines.push(
-			'Fix the errors in the theme repository, then comment `/recheck` on this issue to run validation again.'
+			'Fix the errors in the theme repository, then comment `/recheck` on this issue to run validation again.',
+			...(r.report?.errors.some((e) => e.code === 'PREVIEW_IS_WALLPAPER')
+				? [
+						'',
+						'If the preview already is a screenshot of the theme in use and was flagged by mistake, say so here and a maintainer will look at it.'
+					]
+				: [])
 		);
 	}
 	return lines.join('\n');

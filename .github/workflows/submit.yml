@@ -3,6 +3,8 @@ name: Submission
 # Issue-driven submissions: an issue from the "Submit a theme" form (label `submission`) is
 # validated, gets a report comment, and — when green — a PR adding themes/<slug>.json.
 # Commenting `/recheck` on the issue re-runs everything. Issues already `published` are left alone.
+# A maintainer commenting `/accept-preview` re-runs it too, accepting the preview the validator
+# took for the wallpaper (PREVIEW_IS_WALLPAPER): the entry records which file was accepted.
 #
 # Two jobs, so no write token is around while untrusted code is handled: `validate` clones the
 # submitted repository and decodes its images with a read-only token and no stored credentials,
@@ -42,6 +44,10 @@ jobs:
             github.event.comment.user.login == github.event.issue.user.login ||
             contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
           )
+        ) ||
+        (
+          startsWith(github.event.comment.body, '/accept-preview') &&
+          contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
         )
       )
     runs-on: ubuntu-latest
@@ -55,6 +61,7 @@ jobs:
       name: ${{ steps.validate.outputs.name }}
       repo: ${{ steps.validate.outputs.repo }}
       owner: ${{ steps.validate.outputs.owner }}
+      preview: ${{ steps.validate.outputs.preview }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -73,9 +80,16 @@ jobs:
           ISSUE_BODY: ${{ github.event.issue.body }}
           SUBMITTER: ${{ github.event.issue.user.login }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Maintainers only, whoever opened the issue: the submitter cannot accept their own preview.
+          ACCEPT_PREVIEW: >-
+            ${{ github.event_name == 'issue_comment' &&
+            startsWith(github.event.comment.body, '/accept-preview') &&
+            contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) }}
         run: |
           printf '%s' "$ISSUE_BODY" > body.md
-          node scripts/submit.ts --issue-body-file body.md --submitted-by "$SUBMITTER" --write --json > result.json
+          accept=()
+          if [ "$ACCEPT_PREVIEW" = 'true' ]; then accept=(--accept-preview); fi
+          node scripts/submit.ts --issue-body-file body.md --submitted-by "$SUBMITTER" --write --json "${accept[@]}" > result.json
           jq -r .markdown result.json > report.md
           {
             echo "ok=$(jq -r .ok result.json)"
@@ -83,6 +97,7 @@ jobs:
             echo "name=$(jq -r '.name // empty' result.json)"
             echo "repo=$(jq -r '.repo // empty' result.json)"
             echo "owner=$(jq -r .owner_verified result.json)"
+            echo "preview=$(jq -r '.report.facts.preview_path // empty' result.json)"
           } >> "$GITHUB_OUTPUT"
           cat report.md >> "$GITHUB_STEP_SUMMARY"
 
@@ -155,6 +170,7 @@ jobs:
           NAME: ${{ needs.validate.outputs.name }}
           REPO: ${{ needs.validate.outputs.repo }}
           OWNER: ${{ needs.validate.outputs.owner }}
+          PREVIEW: ${{ needs.validate.outputs.preview }}
         run: |
           git config user.name 'omarchy-themes-bot'
           git config user.email 'omarchy-themes-bot@users.noreply.github.com'
@@ -177,6 +193,12 @@ jobs:
               echo 'The submitter could not be verified as the repository owner; check before merging.'
             fi
             echo
+            if [ -n "$PREVIEW" ]; then
+              echo "**Preview** — it should show the desktop with apps open, not only a wallpaper, a poster or a palette card:"
+              echo
+              echo "![$PREVIEW]($REPO/raw/HEAD/$PREVIEW)"
+              echo
+            fi
             cat report.md
           } > pr.md
 

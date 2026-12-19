@@ -1,9 +1,19 @@
-import { mkdtemp, mkdir, rm, symlink, writeFile, chmod } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, symlink, writeFile, chmod } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { REPO_META_CODES, repoFindings, validateTheme } from '../src/validate.ts';
+import { PREVIEW_REQUIRED_FROM } from '@omarchy-themes/schema';
+import {
+	REPO_META_CODES,
+	gitBlobId,
+	previewIsWallpaper,
+	previewRequired,
+	repoFindings,
+	validateTheme
+} from '../src/validate.ts';
 import type { RepoMeta } from '../src/github.ts';
+import type { ImageSample } from '../src/preview-match.ts';
+import { canvas, desktop, draw, wallpaper } from './pictures.ts';
 
 const TOKYO = `
 mode = "dark"
@@ -462,5 +472,145 @@ describe('repoFindings', () => {
 			repoFindings({ ...everything, id: 7 }, 42)
 		].flatMap((r) => [...r.errors, ...r.warnings].map((f) => f.code));
 		expect(new Set(codes)).toEqual(REPO_META_CODES);
+	});
+
+	describe('a preview that is only the wallpaper', () => {
+		// A fixture image file holds the name of a synthetic picture; the fake sampler draws it.
+		const pictures: Record<string, () => ImageSample> = {
+			night: () => wallpaper(1),
+			day: () => wallpaper(2),
+			'day, framed': () => draw(canvas(), wallpaper(2), 40, 36, 0.86),
+			'night, with apps open': () =>
+				desktop(1, [
+					[0.02, 0.05, 0.49, 0.97],
+					[0.51, 0.05, 0.98, 0.97]
+				])
+		};
+		const sampleImage = async (absPath: string) =>
+			pictures[await readFile(absPath, 'utf8')]?.() ?? null;
+		const theme = (name: string, preview: string, extra: Record<string, string> = {}) =>
+			fixture(name, {
+				'colors.toml': TOKYO,
+				'preview.png': preview,
+				'backgrounds/1-night.jpg': 'night',
+				'backgrounds/2-day.webp': 'day',
+				...extra
+			});
+		const run = async (dir: string, submission = false) => {
+			const r = await validateTheme({
+				dir,
+				repoUrl: 'https://github.com/x/omarchy-fixture-theme',
+				meta: meta(),
+				probeImage: probe,
+				sampleImage,
+				submission
+			});
+			return {
+				errors: r.errors.filter((f) => f.code === 'PREVIEW_IS_WALLPAPER'),
+				warnings: r.warnings.filter((f) => f.code === 'PREVIEW_IS_WALLPAPER')
+			};
+		};
+
+		it('warns for a listed theme, naming the wallpaper', async () => {
+			const r = await run(await theme('wall-listed', 'day, framed'));
+			expect(r.errors).toEqual([]);
+			expect(r.warnings).toHaveLength(1);
+			expect(r.warnings[0]!.path).toBe('preview.png');
+			expect(r.warnings[0]!.message).toContain('backgrounds/2-day.webp');
+		});
+
+		it('blocks a submission', async () => {
+			const r = await run(await theme('wall-submitted', 'night'), true);
+			expect(r.warnings).toEqual([]);
+			expect(r.errors).toHaveLength(1);
+			expect(r.errors[0]!.message).toContain('backgrounds/1-night.jpg');
+		});
+
+		it('accepts a screenshot with windows over the wallpaper', async () => {
+			const r = await run(await theme('wall-screenshot', 'night, with apps open'), true);
+			expect(r).toEqual({ errors: [], warnings: [] });
+		});
+
+		it('ignores videos, wallpapers that cannot be decoded, and subfolders', async () => {
+			const dir = await fixture('wall-others', {
+				'colors.toml': TOKYO,
+				'preview.png': 'day',
+				'backgrounds/1-night.jpg': 'night',
+				'backgrounds/3-loop.mp4': 'day',
+				'backgrounds/extra/4-more.png': 'day',
+				'backgrounds/5-broken.png': 'not a picture'
+			});
+			expect(await run(dir, true)).toEqual({ errors: [], warnings: [] });
+		});
+
+		it('lets a maintainer accept the preview, for that file only', async () => {
+			const dir = await theme('wall-accepted', 'night');
+			const check = async (acceptedPreview: string | true) => {
+				const r = await validateTheme({
+					dir,
+					repoUrl: 'https://github.com/x/omarchy-fixture-theme',
+					meta: meta(),
+					probeImage: probe,
+					sampleImage,
+					submission: true,
+					acceptedPreview
+				});
+				return { blob: r.facts.preview_blob, codes: r.errors.map((f) => f.code) };
+			};
+			const now = await check(true);
+			expect(now.codes).not.toContain('PREVIEW_IS_WALLPAPER');
+			// `git hash-object` of a file holding "night"
+			expect(now.blob).toBe(gitBlobId(Buffer.from('night')));
+			expect(now.blob).toMatch(/^[0-9a-f]{40}$/);
+			expect((await check(now.blob!)).codes).not.toContain('PREVIEW_IS_WALLPAPER');
+			// accepted an earlier preview; this one is new
+			expect((await check('0'.repeat(40))).codes).toContain('PREVIEW_IS_WALLPAPER');
+		});
+
+		it("applies the maintainers' say for a listed theme: accepted wins, flagged adds", async () => {
+			const plain = await validateTheme({
+				dir: await theme('wall-say-ok', 'night, with apps open'),
+				repoUrl: 'https://github.com/x/omarchy-fixture-theme',
+				meta: meta(),
+				probeImage: probe,
+				sampleImage
+			});
+			const caught = await validateTheme({
+				dir: await theme('wall-say-caught', 'night'),
+				repoUrl: 'https://github.com/x/omarchy-fixture-theme',
+				meta: meta(),
+				probeImage: probe,
+				sampleImage
+			});
+			const ok = plain.facts.preview_blob!;
+			const bad = caught.facts.preview_blob!;
+			expect(previewIsWallpaper(plain, {})).toBe(false);
+			expect(previewIsWallpaper(caught, {})).toBe(true);
+			expect(previewIsWallpaper(caught, { accepted: bad })).toBe(false);
+			expect(previewIsWallpaper(caught, { accepted: ok })).toBe(true); // accepted another file
+			expect(previewIsWallpaper(plain, { flagged: ok })).toBe(true);
+			expect(previewIsWallpaper(plain, { flagged: bad })).toBe(false); // flagged another file
+			expect(previewIsWallpaper(plain, { flagged: ok, accepted: ok })).toBe(false);
+		});
+
+		it('is skipped without a sampler', async () => {
+			const dir = await theme('wall-nosampler', 'night');
+			const r = await validateTheme({
+				dir,
+				repoUrl: 'https://github.com/x/omarchy-fixture-theme',
+				meta: meta(),
+				probeImage: probe,
+				submission: true
+			});
+			expect(r.errors.map((f) => f.code)).not.toContain('PREVIEW_IS_WALLPAPER');
+		});
+	});
+
+	it('holds listed themes to the preview rule from PREVIEW_REQUIRED_FROM, UTC', () => {
+		expect(PREVIEW_REQUIRED_FROM).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+		const day = new Date(`${PREVIEW_REQUIRED_FROM}T00:00:00Z`);
+		expect(previewRequired(new Date(day.getTime() - 1000))).toBe(false);
+		expect(previewRequired(day)).toBe(true);
+		expect(previewRequired(new Date(day.getTime() + 86_400_000 * 400))).toBe(true);
 	});
 });

@@ -34,6 +34,9 @@ import {
 	GithubClient,
 	cloneRepo,
 	validateTheme,
+	PREVIEW_REQUIRED_MESSAGE,
+	previewIsWallpaper,
+	previewRequired,
 	repoFindings,
 	REPO_META_CODES,
 	deriveTags,
@@ -56,6 +59,7 @@ import {
 	log,
 	mapLimit,
 	probeImage,
+	sampleImage,
 	processPreview,
 	readJsonOr,
 	validatorVersion,
@@ -100,6 +104,7 @@ const overrides = await loadOverrides();
 const gh = new GithubClient({ token: githubToken() });
 const now = new Date().toISOString();
 const VALIDATOR = await validatorVersion();
+const PREVIEW_REQUIRED = previewRequired(new Date(now));
 
 await mkdir(CACHE_DIR, { recursive: true });
 await mkdir(PREVIEW_CACHE, { recursive: true });
@@ -239,7 +244,8 @@ async function buildOne(entry: RegistryEntry): Promise<Outcome> {
 				meta,
 				expectedRepoId: entry.repo_id ?? null,
 				takenSlugs,
-				probeImage
+				probeImage,
+				sampleImage
 			});
 			const previewAbs =
 				report.facts.preview_path &&
@@ -264,6 +270,19 @@ async function buildOne(entry: RegistryEntry): Promise<Outcome> {
 	const blocking = [...report.errors];
 	if (!record.preview)
 		blocking.push({ code: 'PREVIEW_UNRENDERABLE', message: 'No preview could be rendered.' });
+	// The maintainers' say on this particular preview file, on top of the validator's. Until
+	// PREVIEW_REQUIRED_FROM a wallpaper for a preview is a note in the catalog; from then on the
+	// theme is left out until it has a real one.
+	const wallpaperPreview = previewIsWallpaper(report, {
+		accepted: entry.accepted_preview,
+		flagged: overrides.wallpaper_previews[slug]
+	});
+	if (wallpaperPreview && PREVIEW_REQUIRED)
+		blocking.push({
+			code: 'PREVIEW_IS_WALLPAPER',
+			message: PREVIEW_REQUIRED_MESSAGE,
+			...(f.preview_path ? { path: f.preview_path } : {})
+		});
 
 	if (blocking.length || !f.mode || !f.hue || !f.colors || !f.generation) {
 		// The repo is at fault: drop it from this build and forget the last published entry.
@@ -303,7 +322,12 @@ async function buildOne(entry: RegistryEntry): Promise<Outcome> {
 		featured: overrides.featured.includes(slug),
 		// Repository hygiene (topic, license, name, archived…) is for the artist's submission report.
 		// A marketplace install only checks out theme files, so it says nothing to someone installing.
-		warnings: report.warnings.filter((w) => !w.code.startsWith('REPO_')).map((w) => w.code),
+		warnings: [
+			...report.warnings
+				.filter((w) => !w.code.startsWith('REPO_') && w.code !== 'PREVIEW_IS_WALLPAPER')
+				.map((w) => w.code),
+			...(wallpaperPreview ? ['PREVIEW_IS_WALLPAPER'] : [])
+		],
 		install: `omarchy theme install ${slug}`
 	} satisfies CatalogThemeT);
 

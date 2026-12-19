@@ -47,8 +47,27 @@ export {
 	healthMarker,
 	BROKEN_LABEL,
 	MAINTAINER_CODES,
+	PREVIEW_CODE,
+	PREVIEW_LABEL,
+	nudgeFromMarkers,
+	planNudges,
+	type NudgeAction,
+	type NudgeIssue,
+	type NudgeTheme,
 	type BrokenTheme,
 	type HealthAction,
 	type HealthInput,
 	type HealthIssue
 } from './health.ts';
+export {
+	PREVIEW_REQUIRED_MESSAGE,
+	gitBlobId,
+	previewIsWallpaper,
+	previewRequired
+} from './validate.ts';
+export {
+	SAMPLE_SIZE,
+	matchWallpapers,
+	type ImageSample,
+	type WallpaperMatch
+} from './preview-match.ts';
