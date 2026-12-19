@@ -1,6 +1,7 @@
 import type { Finding, ValidationReport } from '@omarchy-themes/schema';
 import type { RepoMeta } from './github.ts';
 import { repoOwnerAndName } from './slug.ts';
+import { rejectionNote, type RejectedPreview } from './validate.ts';
 
 /**
  * The description of a submission's pull request: what a maintainer needs to see before merging.
@@ -226,6 +227,8 @@ export interface SubmissionCommentInput {
 	errors: Finding[];
 	report: ValidationReport | null;
 	previewAccepted: boolean;
+	/** the maintainer's note, when the preview was rejected (`PREVIEW_REJECTED`) */
+	rejectionReason?: string | null;
 }
 
 /**
@@ -233,7 +236,9 @@ export interface SubmissionCommentInput {
  * marker, and later runs read the rejected files back from the issue's comments.
  */
 export const SUBMISSION_MARKER = '<!-- omarchy-themes-submission -->';
-const rejectionMarker = (blob: string) => `<!-- preview-rejected blob=${blob} -->`;
+/** The note travels base64-encoded: whatever a maintainer types, the marker stays one token. */
+const rejectionMarker = (blob: string, reason: string | null) =>
+	`<!-- preview-rejected blob=${blob}${reason ? ` reason=${Buffer.from(reason, 'utf8').toString('base64')}` : ''} -->`;
 
 export interface IssueComment {
 	body: string;
@@ -244,23 +249,25 @@ export interface IssueComment {
 }
 
 /**
- * Git blob ids of the previews maintainers rejected on a submission, from its comments. Only the
- * registry's own reports count: written by the bot or a maintainer, with the marker as the first
- * thing in them, so nothing a repository or its artist can get quoted in a comment passes for one.
+ * The previews maintainers rejected on a submission, with their notes, from its comments. Only
+ * the registry's own reports count: written by the bot or a maintainer, with the marker as the
+ * first thing in them, so nothing a repository or its artist can get quoted in a comment passes
+ * for one. A file rejected twice keeps the later note.
  */
-export function rejectedPreviews(comments: IssueComment[]): string[] {
+export function rejectedPreviews(comments: IssueComment[]): RejectedPreview[] {
 	const trusted = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
-	const blobs = new Set<string>();
+	const byBlob = new Map<string, string | null>();
 	for (const c of comments) {
 		if (c.userType !== 'Bot' && !trusted.has(c.association)) continue;
-		const m = /^<!-- preview-rejected blob=([0-9a-f]{40}) -->/.exec(
+		const m = /^<!-- preview-rejected blob=([0-9a-f]{40})(?: reason=([A-Za-z0-9+/=]+))? -->/.exec(
 			c.body.startsWith(SUBMISSION_MARKER)
 				? c.body.slice(SUBMISSION_MARKER.length).trimStart()
 				: c.body
 		);
-		if (m) blobs.add(m[1]!);
+		if (m)
+			byBlob.set(m[1]!, m[2] ? rejectionNote(Buffer.from(m[2], 'base64').toString('utf8')) : null);
 	}
-	return [...blobs];
+	return [...byBlob].map(([blob, reason]) => ({ blob, reason }));
 }
 
 /** More files than this under one finding are counted, not listed. */
@@ -296,7 +303,7 @@ export function submissionComment(input: SubmissionCommentInput): string {
 	const rejected =
 		report?.errors.some((e) => e.code === 'PREVIEW_REJECTED') && report.facts.preview_blob;
 	const lines: string[] = [
-		...(rejected ? [rejectionMarker(rejected)] : []),
+		...(rejected ? [rejectionMarker(rejected, rejectionNote(input.rejectionReason))] : []),
 		input.ok ? `## ✅ ${title} passed validation` : `## ❌ ${title} needs changes`,
 		''
 	];

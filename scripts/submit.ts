@@ -22,7 +22,8 @@ import {
 	submissionComment,
 	submissionPrBody,
 	validateTheme,
-	type IssueComment
+	type IssueComment,
+	type RejectedPreview
 } from '@omarchy-themes/validator';
 import { RegistryEntry, type Finding, type ValidationReport } from '@omarchy-themes/schema';
 import {
@@ -45,6 +46,8 @@ const { values: args } = parseArgs({
 		'accept-preview': { type: 'boolean', default: false },
 		// a maintainer looked at the preview and sends the submission back (`/reject-preview`)
 		'reject-preview': { type: 'boolean', default: false },
+		// what they wrote after the command, shown to the submitter
+		'reject-reason': { type: 'string' },
 		// the submission's issue: previews rejected earlier are read from its comments
 		issue: { type: 'string' },
 		write: { type: 'boolean', default: false },
@@ -105,7 +108,7 @@ const result: Result = {
 const fail = (code: string, message: string) => result.errors.push({ code, message });
 
 /** Previews maintainers rejected on this submission before, from the issue's comments. */
-async function rejectedEarlier(): Promise<string[]> {
+async function rejectedEarlier(): Promise<RejectedPreview[]> {
 	if (!args.issue) return [];
 	const token = githubToken();
 	const comments: IssueComment[] = [];
@@ -147,6 +150,8 @@ else if (!canon)
 const registry = await loadRegistry();
 /** the commit that was cloned and validated, when it got that far */
 let validatedSha: string | null = null;
+/** previews rejected on this submission before this run */
+let rejected: RejectedPreview[] = [];
 
 if (canon) {
 	result.repo = canon;
@@ -191,7 +196,9 @@ if (canon) {
 				sampleImage,
 				submission: true,
 				...(args['accept-preview'] ? { acceptedPreview: true as const } : {}),
-				rejectedPreview: args['reject-preview'] ? true : await rejectedEarlier()
+				...(args['reject-preview']
+					? { rejectedPreview: true as const, rejectionReason: args['reject-reason'] ?? null }
+					: { rejectedPreview: (rejected = await rejectedEarlier()) })
 			});
 		} finally {
 			await co.cleanup();
@@ -250,7 +257,11 @@ result.markdown = submissionComment({
 	ownerVerified: result.owner_verified,
 	errors: result.errors,
 	report: result.report,
-	previewAccepted: Boolean(result.entry?.accepted_preview)
+	previewAccepted: Boolean(result.entry?.accepted_preview),
+	// this run's note, or the one left when the same file was rejected before
+	rejectionReason: args['reject-preview']
+		? (args['reject-reason'] ?? null)
+		: (rejected.find((r) => r.blob === result.report?.facts.preview_blob)?.reason ?? null)
 });
 if (args.json) console.log(JSON.stringify(result, null, 2));
 else console.log(result.markdown);

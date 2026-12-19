@@ -76,18 +76,37 @@ export interface ValidateOptions {
 	 */
 	acceptedPreview?: string | true;
 	/**
-	 * A maintainer looked at the preview and sent the submission back (`/reject-preview`): the git
-	 * blob ids of the files rejected so far, or `true` to reject the one in `dir` now. The same
-	 * file is refused again (`PREVIEW_REJECTED`) however the automatic check judges it; a new
-	 * file is judged afresh. Accepting wins.
+	 * A maintainer looked at the preview and sent the submission back (`/reject-preview`): the
+	 * files rejected so far, or `true` to reject the one in `dir` now (with `rejectionReason`, if
+	 * they gave one). The same file is refused again (`PREVIEW_REJECTED`) however the automatic
+	 * check judges it; a new file is judged afresh. Accepting wins.
 	 */
-	rejectedPreview?: readonly string[] | true;
+	rejectedPreview?: readonly RejectedPreview[] | true;
+	/** what the maintainer wrote after `/reject-preview`, for `rejectedPreview: true` */
+	rejectionReason?: string | null;
 	/**
 	 * Do not compare the preview with the wallpapers again: the git blob id of a preview already
 	 * judged, or `true` for whatever is there. The comparison reads every wallpaper, so the
 	 * catalog build makes it once per preview file (see `settlePreviewVerdict`), not once per build.
 	 */
 	judgedPreview?: string | true;
+}
+
+/** A preview file a maintainer sent back, and the note they left with it. */
+export interface RejectedPreview {
+	/** git blob id of the file */
+	blob: string;
+	reason: string | null;
+}
+
+/** A maintainer's note as one short line: it is quoted in a sentence, and kept in a comment marker. */
+export function rejectionNote(text: string | null | undefined): string | null {
+	const note = (text ?? '')
+		.replace(/\s+/g, ' ')
+		.trim()
+		.slice(0, 300)
+		.replace(/[.\s]+$/, '');
+	return note || null;
 }
 
 /** The id git gives a file with these bytes (`git hash-object`), as GitHub's tree API reports it. */
@@ -464,16 +483,21 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 					);
 			}
 		}
-		const rejected =
-			!accepted &&
-			(opts.rejectedPreview === true ||
-				(previewBlob !== null && (opts.rejectedPreview ?? []).includes(previewBlob)));
-		if (rejected)
+		const earlier =
+			opts.rejectedPreview === true
+				? undefined
+				: (opts.rejectedPreview ?? []).find((r) => r.blob === previewBlob);
+		const rejected = !accepted && (opts.rejectedPreview === true || earlier !== undefined);
+		if (rejected) {
+			const note = rejectionNote(
+				opts.rejectedPreview === true ? opts.rejectionReason : earlier?.reason
+			);
 			r.error(
 				'PREVIEW_REJECTED',
-				`A maintainer looked at ${previewPath} and it does not show the theme in use: a preview should be a screenshot of your desktop with the theme applied, not a wallpaper, a poster, a collage or a palette card. Open a few apps (a terminal, an editor, the Omarchy menu), take a screenshot of the whole screen and save that as ${previewPath}.`,
+				`A maintainer looked at ${previewPath} and ${note ? `sent it back: "${note}".` : 'it does not show the theme in use.'} A preview should be a screenshot of your desktop with the theme applied and a few apps open: not a wallpaper on its own, not a wallpaper with a single small window over it, and not a poster, a collage or a palette card. Open a few apps (a terminal, an editor, the Omarchy menu), take a screenshot of the whole screen and save that as ${previewPath}.`,
 				previewPath
 			);
+		}
 		const judged = opts.judgedPreview === true || opts.judgedPreview === previewBlob;
 		if (opts.sampleImage && !accepted && !rejected && !judged && pf.bytes <= LIMITS.imageBytes) {
 			const wallpaper = await wallpaperUsedAsPreview(

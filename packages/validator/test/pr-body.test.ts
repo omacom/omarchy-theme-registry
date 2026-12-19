@@ -276,8 +276,9 @@ describe('submissionComment', () => {
 describe('rejected previews', () => {
 	const A = 'a'.repeat(40);
 	const B = 'c'.repeat(40);
-	const rejectedReport = (blob: string) =>
+	const rejectedReport = (blob: string, rejectionReason: string | null = null) =>
 		submissionComment({
+			rejectionReason,
 			ok: false,
 			name: 'Dune',
 			slug: 'dune',
@@ -311,8 +312,26 @@ describe('rejected previews', () => {
 			bot(`${SUBMISSION_MARKER}\n## ✅ Dune passed validation`),
 			{ body: rejectedReport(B), association: 'MEMBER', userType: 'User' }
 		];
-		expect(rejectedPreviews(comments)).toEqual([A, B]);
+		expect(rejectedPreviews(comments)).toEqual([
+			{ blob: A, reason: null },
+			{ blob: B, reason: null }
+		]);
 		expect(rejectedPreviews([])).toEqual([]);
+	});
+
+	it("carries the maintainer's note in the marker, whatever it contains", () => {
+		const note = 'only one small window --> is open, see <b>#12</b> "quoted"';
+		const body = rejectedReport(A, `  ${note}.  `);
+		expect(body.split('\n')[0]).toMatch(
+			/^<!-- preview-rejected blob=a{40} reason=[A-Za-z0-9+/=]+ -->$/
+		);
+		expect(rejectedPreviews([bot(`${SUBMISSION_MARKER}\n${body}`)])).toEqual([
+			{ blob: A, reason: note }
+		]);
+		// rejected again later with another note: the later one stands
+		expect(
+			rejectedPreviews([bot(rejectedReport(A, 'first')), bot(rejectedReport(A, 'second'))])
+		).toEqual([{ blob: A, reason: 'second' }]);
 	});
 
 	it('takes no marker from the submitter, or from text quoted inside a report', () => {

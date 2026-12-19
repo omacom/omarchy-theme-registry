@@ -64,8 +64,10 @@ export {
 	gitBlobId,
 	previewIsWallpaper,
 	previewRequired,
+	rejectionNote,
 	settlePreviewVerdict,
-	type PreviewVerdict
+	type PreviewVerdict,
+	type RejectedPreview
 } from './validate.ts';
 export {
 	SAMPLE_SIZE,

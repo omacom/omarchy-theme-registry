@@ -7,7 +7,8 @@ name: Submission
 # took for the wallpaper (PREVIEW_IS_WALLPAPER): the entry records which file was accepted.
 # `/reject-preview` is the opposite, for a preview that passed but does not show the theme in use:
 # the submitter is told, the pull request is closed, and that file is refused until it is replaced
-# (the report carries a marker that later runs read back). Maintainers can write either command on
+# (the report carries a marker that later runs read back). Text after the command, as in
+# `/reject-preview only one small window is open`, is quoted to the submitter as the reason. Maintainers can write either command on
 # the issue or on its pull request; a failing run always closes the submission's pull request.
 #
 # Two jobs, so no write token is around while untrusted code is handled: `validate` clones the
@@ -124,6 +125,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Maintainers only (the job's `if` has checked who wrote the command): the submitter can
           # neither accept nor reject their own preview.
+          COMMENT_BODY: ${{ github.event.comment.body }}
           COMMAND: >-
             ${{ github.event_name == 'issue_comment' &&
             contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
@@ -132,7 +134,12 @@ jobs:
         run: |
           say=()
           if [ "$COMMAND" = 'accept' ]; then say=(--accept-preview); fi
-          if [ "$COMMAND" = 'reject' ]; then say=(--reject-preview); fi
+          if [ "$COMMAND" = 'reject' ]; then
+            say=(--reject-preview)
+            # Anything after the command on its line is the maintainer's note to the submitter.
+            reason=$(printf '%s' "$COMMENT_BODY" | head -n 1 | tr -d '\r' | sed -E 's#^/reject-preview[[:space:]]*##')
+            if [ -n "$reason" ]; then say+=(--reject-reason "$reason"); fi
+          fi
           node scripts/submit.ts --issue-body-file body.md --issue "$ISSUE" --submitted-by "$SUBMITTER" --write --json "${say[@]}" > result.json
           jq -r .markdown result.json > report.md
           jq -r '.pr_markdown // empty' result.json > pr-body.md
