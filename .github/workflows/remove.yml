@@ -1,0 +1,190 @@
+name: Removal
+
+# Issue-driven removals: an issue from the "Remove a theme" form (label `removal`) names a listed
+# theme. When the account that opened it owns the theme's repository, or submitted the theme, a
+# pull request deletes themes/<slug>.json (and takes the theme out of overrides/); a maintainer
+# merges it. Anyone else gets a comment and the issue waits for a maintainer, who can approve the
+# request by commenting `/remove`. `/recheck` (author or maintainer) runs the check again.
+# Issues already `removed` are left alone, and closing the issue withdraws its pull request.
+#
+# One job: unlike a submission, nothing from a theme's repository is cloned or decoded here. The
+# check reads the form (untrusted text, passed as a file and escaped in what is written back) and
+# asks GitHub who owns the repository. SUBMIT_TOKEN is used when set, as in submit.yml.
+
+on:
+  issues:
+    types: [opened, edited, reopened, closed]
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  request:
+    concurrency:
+      group: removal-${{ github.event.issue.number }}
+      cancel-in-progress: true
+    if: >-
+      !github.event.issue.pull_request &&
+      contains(github.event.issue.labels.*.name, 'removal') &&
+      !contains(github.event.issue.labels.*.name, 'removed') &&
+      github.event.issue.state == 'open' &&
+      (
+        (github.event_name == 'issues' && github.event.action != 'closed') ||
+        (
+          github.event_name == 'issue_comment' &&
+          (
+            (
+              startsWith(github.event.comment.body, '/recheck') &&
+              (
+                github.event.comment.user.login == github.event.issue.user.login ||
+                contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+              )
+            ) ||
+            (
+              startsWith(github.event.comment.body, '/remove') &&
+              contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+            )
+          )
+        )
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ secrets.SUBMIT_TOKEN || secrets.GITHUB_TOKEN }}
+      ISSUE: ${{ github.event.issue.number }}
+      REQUESTER: ${{ github.event.issue.user.login }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          token: ${{ secrets.SUBMIT_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Check the request
+        id: check
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BODY: ${{ github.event.issue.body }}
+          # Maintainers only (the job's `if` has checked who wrote it): approves a request from
+          # someone the check cannot tie to the theme.
+          APPROVED: >-
+            ${{ github.event_name == 'issue_comment' &&
+            startsWith(github.event.comment.body, '/remove') &&
+            contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) }}
+        run: |
+          printf '%s' "$BODY" > "$RUNNER_TEMP/body.md"
+          say=()
+          if [ "$APPROVED" = 'true' ]; then say=(--maintainer); fi
+          node scripts/remove.ts --issue-body-file "$RUNNER_TEMP/body.md" --requested-by "$REQUESTER" --write --json "${say[@]}" > "$RUNNER_TEMP/result.json"
+          jq -r .markdown "$RUNNER_TEMP/result.json" > "$RUNNER_TEMP/report.md"
+          jq -r '.pr_markdown // empty' "$RUNNER_TEMP/result.json" > "$RUNNER_TEMP/pr-body.md"
+          {
+            echo "ok=$(jq -r .ok "$RUNNER_TEMP/result.json")"
+            echo "slug=$(jq -r '.slug // empty' "$RUNNER_TEMP/result.json")"
+            echo "name=$(jq -r '.name // empty' "$RUNNER_TEMP/result.json")"
+            echo "owner=$(jq -r .owner_verified "$RUNNER_TEMP/result.json")"
+          } >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Ensure labels exist
+        run: |
+          gh label create removal          --color b60205 --description 'Removal request from the issue form' --force
+          gh label create validated        --color 0e8a16 --description 'Validation passed; PR opened' --force
+          gh label create needs-maintainer --color d93f0b --description 'Removal request the check could not tie to the theme' --force
+          gh label create auto-approve     --color 5319e7 --description 'Submitter owns the repo; safe to merge on green' --force
+          gh label create removed          --color 6e7781 --description 'Merged and out of the catalog' --force
+
+      - name: Report on the issue
+        run: |
+          {
+            echo '<!-- omarchy-themes-removal -->'
+            cat "$RUNNER_TEMP/report.md"
+          } > "$RUNNER_TEMP/comment.md"
+          gh issue comment "$ISSUE" --body-file "$RUNNER_TEMP/comment.md"
+
+      # A pull request this issue opened for another theme (the request was edited), or one that
+      # no longer applies, must not stay mergeable.
+      - name: Close a pull request that no longer applies
+        env:
+          SLUG: ${{ steps.check.outputs.ok == 'true' && steps.check.outputs.slug || '' }}
+        run: |
+          gh pr list --state open --label removal --json number,body,headRefName \
+            --jq ".[] | select(.body | test(\"^Closes #$ISSUE\\\\b\")) | select(.headRefName != \"remove/$SLUG\") | .number" |
+            while read -r PR; do
+              gh pr close "$PR" --delete-branch --comment "The request in #$ISSUE no longer asks for this."
+            done
+
+      - name: Label as needs-maintainer
+        if: steps.check.outputs.ok != 'true'
+        run: gh issue edit "$ISSUE" --remove-label validated,auto-approve --add-label needs-maintainer
+
+      - name: Open or update the pull request
+        if: steps.check.outputs.ok == 'true'
+        env:
+          SLUG: ${{ steps.check.outputs.slug }}
+          NAME: ${{ steps.check.outputs.name }}
+          OWNER: ${{ steps.check.outputs.owner }}
+        run: |
+          git config user.name 'omarchy-themes-bot'
+          git config user.email 'omarchy-themes-bot@users.noreply.github.com'
+          BRANCH="remove/$SLUG"
+          git checkout -B "$BRANCH"
+          git add -A themes/ overrides/
+          git commit -m "Remove theme: $NAME ($SLUG)" -m "Requested by @$REQUESTER in #$ISSUE"
+          git push --force origin "$BRANCH"
+
+          {
+            echo "Closes #$ISSUE"
+            echo
+            cat "$RUNNER_TEMP/pr-body.md"
+          } > "$RUNNER_TEMP/pr.md"
+
+          PR=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number')
+          if [ -n "$PR" ]; then
+            gh pr edit "$PR" --title "Remove theme: $NAME ($SLUG)" --body-file "$RUNNER_TEMP/pr.md"
+          else
+            PR=$(gh pr create --head "$BRANCH" --base master --title "Remove theme: $NAME ($SLUG)" --body-file "$RUNNER_TEMP/pr.md" --label removal | grep -oE '[0-9]+$')
+            gh issue comment "$ISSUE" --body "Pull request opened: #$PR."
+          fi
+
+          if [ "$OWNER" = 'true' ]; then
+            gh pr edit "$PR" --add-label auto-approve
+            gh issue edit "$ISSUE" --remove-label needs-maintainer --add-label validated,auto-approve
+          else
+            gh pr edit "$PR" --remove-label auto-approve
+            gh issue edit "$ISSUE" --remove-label needs-maintainer,auto-approve --add-label validated
+          fi
+
+  # The requester changed their mind, or a maintainer turned the request down.
+  withdraw:
+    if: >-
+      github.event_name == 'issues' && github.event.action == 'closed' &&
+      contains(github.event.issue.labels.*.name, 'removal') &&
+      !contains(github.event.issue.labels.*.name, 'removed')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ secrets.SUBMIT_TOKEN || secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      ISSUE: ${{ github.event.issue.number }}
+    steps:
+      - name: Close the request's pull request
+        run: |
+          gh pr list --state open --label removal --json number,body \
+            --jq ".[] | select(.body | test(\"^Closes #$ISSUE\\\\b\")) | .number" |
+            while read -r PR; do
+              gh pr close "$PR" --delete-branch --comment "The request in #$ISSUE was closed, so the theme stays listed."
+            done

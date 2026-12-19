@@ -47,7 +47,11 @@ Installing by name checks out the commit the registry validated, and only the fi
 
 ## Something wrong with a listed theme?
 
-Problems with a theme itself (it does not install, colours are off) belong in that theme's own issue tracker; the theme page links to it. If a listing should be taken down, open an issue here and a maintainer will review it.
+Problems with a theme itself (it does not install, colors are off) belong in that theme's own issue tracker; the theme page links to it. If someone else's listing should be taken down, open an issue here and a maintainer will review it.
+
+## Remove your theme
+
+Fill out the [**Remove a theme**](https://github.com/omacom/omarchy-theme-registry/issues/new?template=remove-theme.yml) form from the GitHub account that owns the theme's repository, or that submitted the theme. A pull request is opened for you; once a maintainer merges it, the theme leaves the marketplace at the next catalog build. Copies people have installed are not touched, and you can submit the theme again later. Closing the request before it is merged withdraws it.
 
 ---
 
@@ -77,7 +81,15 @@ Read `CLAUDE.md` for the working conventions. The short version of everything el
 
 **Submission queue.** [Open PRs labelled `auto-approve`](https://github.com/omacom/omarchy-theme-registry/pulls?q=is%3Apr+is%3Aopen+label%3Aauto-approve) were submitted by the repo owner: the PR description shows the preview, the theme's facts and colors, its warnings and (folded) its wallpapers; check that the preview is a desktop with apps open, comparing it with the wallpapers folded under the description if in doubt (the validator only catches a preview made of the theme's own wallpapers, not a poster, a collage or a palette card), merge. PRs labelled `submission` without `auto-approve` came from someone else; confirm the author is fine with it first. Never hand-edit a submission PR; comment `/recheck` on its issue to regenerate it. If the report blocks a submission with `PREVIEW_IS_WALLPAPER` but the preview really is a screenshot of the theme in use, comment `/accept-preview` on the issue instead (maintainers only; it re-runs validation and records the accepted file in the entry, so make it the last command on the issue). For a theme already listed, run `just accept-preview <slug>` and push. The opposite: if a submission passed but its preview is not a screenshot of the theme in use (a poster, a collage, a wallpaper the check missed), comment `/reject-preview` on the pull request or the issue. Anything you write after the command on the same line is quoted to the submitter as the reason, for example `/reject-preview only one small window is open`. The submitter is told what to change, the pull request is closed, and that preview file is refused on every later `/recheck` until they push a different one, which opens a new pull request. Both commands are for maintainers only and work on the issue or its pull request. To reject, close the issue. The `submission` label must exist before the first issue arrives; the workflow creates the rest.
 
-**Workflows.** `submit.yml` (issue → validate → PR, `/recheck`), `published.yml` (merged PR → notify and close the issue), `validate-pr.yml` (PRs to `overrides/`), `build.yml` (push to master excluding `themes/`, every 6 h, dispatch → build, upload, then post what changed to the pinned "Catalog changes" issue, tell artists whose theme dropped out, and ask up to ten artists per build whose previews are just the wallpaper for a screenshot: one issue per artist, labelled `preview-nudge`), `ci.yml` (lint, type-check, tests). Repository configuration: environment `R2-dev` with variables `CDN_BASE_URL`, `R2_BUCKET` and secrets `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`; without `R2_BUCKET` the build only attaches the catalog as an artifact. Optional `SUBMIT_TOKEN` secret so bot-opened PRs trigger checks.
+**Removal requests.** Issues from the "Remove a theme" form carry the `removal` label. The check compares the account that opened the issue with the listing, and the pull request (`Remove theme: …`, branch `remove/<slug>`) says what it found:
+
+- ✅ the requester owns the repository, confirmed with GitHub. The pull request is labelled `auto-approve`: merge it.
+- ⚠️ the repository is gone and the requester has the account name it was listed under, or the requester submitted the theme without owning the repository. Usually fine; look at the reason given and merge.
+- No pull request, issue labelled `needs-maintainer`: nothing ties the requester to the theme (a private member of the owning organization, a second account, or someone else altogether). Once you are satisfied the request is the artist's, comment `/remove` on the issue and the pull request is opened; otherwise close the issue.
+
+Merging deletes `themes/<slug>.json` and takes the theme out of the override files, so the name is free again. To keep a name claimed, or for a takedown that may be undone, add the theme to `overrides/hidden.json` instead and close the request. Closing a request closes its pull request. `/recheck` runs the check again. The `removal` label must exist before the first request arrives.
+
+**Workflows.** `submit.yml` (issue → validate → PR, `/recheck`), `remove.yml` (removal issue → ownership check → PR deleting the entry, `/recheck`, `/remove`), `published.yml` (merged submission or removal PR → notify and close the issue), `validate-pr.yml` (PRs to `overrides/`), `build.yml` (push to master excluding `themes/`, every 6 h, dispatch → build, upload, then post what changed to the pinned "Catalog changes" issue, tell artists whose theme dropped out, and ask up to ten artists per build whose previews are just the wallpaper for a screenshot: one issue per artist, labelled `preview-nudge`), `ci.yml` (lint, type-check, tests). Repository configuration: environment `R2-dev` with variables `CDN_BASE_URL`, `R2_BUCKET` and secrets `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`; without `R2_BUCKET` the build only attaches the catalog as an artifact. Optional `SUBMIT_TOKEN` secret so bot-opened PRs trigger checks.
 
 **Published files** under `/v1/`: `catalog.json`, `catalog.min.json` (for the CLI), `catalog.json.sha256`, `themes/<slug>.json`, `previews/<slug>/<sha>/{1200,480}.webp` (immutable). Only live themes are on the CDN: the upload deletes the files of a theme that leaves the catalog. The build report (`dist/report.json`) stays with the build run.
 
@@ -88,6 +100,7 @@ just install
 just check                    # lint, type-check, tests
 just validate <url|slug>      # one repo, same rules as the build
 just submit <repo> <login>    # dry-run a submission (--write creates the entry)
+just remove <theme> <login>   # dry-run a removal request (--write deletes the entry)
 just build                    # full catalog into dist/v1 (clones every repo; cached in .work/)
 just upload-dry               # what would go to R2 (needs R2_* in .env)
 ```

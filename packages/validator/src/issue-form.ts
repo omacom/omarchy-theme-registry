@@ -17,7 +17,8 @@ export interface IssueFormFields {
 	checks: Record<string, boolean>;
 }
 
-export function parseIssueForm(body: string): IssueFormFields {
+/** The form's answers by field label, as GitHub renders them under `### <label>`. */
+export function formSections(body: string): Map<string, string> {
 	const sections = new Map<string, string>();
 	const re = /^###\s+(.+?)\s*$/gm;
 	const heads: { label: string; start: number; end: number }[] = [];
@@ -25,12 +26,18 @@ export function parseIssueForm(body: string): IssueFormFields {
 		heads.push({ label: m[1]!, start: m.index, end: m.index + m[0].length });
 	heads.forEach((h, i) => {
 		const next = heads[i + 1];
-		sections.set(h.label, body.slice(h.end, next ? next.start : body.length).trim());
+		const v = body.slice(h.end, next ? next.start : body.length).trim();
+		sections.set(h.label, v === '_No response_' ? '' : v);
 	});
+	return sections;
+}
+
+export function parseIssueForm(body: string): IssueFormFields {
+	const sections = formSections(body);
 
 	const value = (label: string): string | null => {
 		const v = sections.get(label)?.trim();
-		if (!v || v === '_No response_') return null;
+		if (!v) return null;
 		return v.split('\n')[0]!.trim();
 	};
 

@@ -1,0 +1,37 @@
+name: Remove a theme
+description: Take your theme off themes.omarchy.org
+title: 'Remove: '
+labels: [removal]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this to take your own theme off the marketplace. Open the request from the GitHub
+        account that owns the theme's repository (or that submitted the theme): that is how we know
+        it is yours. A pull request is then opened for you, and once a maintainer merges it the
+        theme leaves the site at the next catalog build, which runs every six hours.
+
+        Copies people have already installed are not touched, and your repository is not changed.
+        You can list the theme again later by submitting it again.
+
+        Reporting someone else's theme? Open a [blank issue](https://github.com/omacom/omarchy-theme-registry/issues/new) and say what is wrong instead.
+  - type: input
+    id: theme
+    attributes:
+      label: Theme
+      description: The theme's install name, its page on the marketplace, or its repository address.
+      placeholder: https://themes.omarchy.org/themes/your-theme
+    validations:
+      required: true
+  - type: textarea
+    id: reason
+    attributes:
+      label: Reason
+      description: Optional. Anything the maintainers should know.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: This is my theme, and I want it taken off the marketplace.
+          required: true

@@ -40,6 +40,10 @@ validate-changed:
 submit repo login *args:
     node scripts/submit.ts --repo {{ repo }} --submitted-by {{ login }} {{ args }}
 
+# Dry-run a removal request: what the issue workflow would do for this theme and account (add --write to delete the entry)
+remove theme login *args:
+    node scripts/remove.ts --theme {{ theme }} --requested-by {{ login }} {{ args }}
+
 # Flag listed themes whose preview is just the wallpaper though the validator misses it (--remove to undo)
 flag-preview *args:
     node scripts/flag-preview.ts {{ args }}

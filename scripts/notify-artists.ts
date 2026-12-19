@@ -202,6 +202,19 @@ for (const issue of await all<Issue>(`/repos/${REPO}/issues?labels=${PREVIEW_LAB
 	const comments = await all<{ body: string }>(`/repos/${REPO}/issues/${issue.number}/comments`);
 	const marked = nudgeFromMarkers([issue.body ?? '', ...comments.map((c) => c.body)].join('\n'));
 	if (!marked) continue;
+	// Every theme it asked about has been removed since: nothing is left to ask for.
+	if (issue.state === 'open' && marked.slugs.length && !marked.slugs.some((s) => bySlug.has(s))) {
+		log(`preview close #${issue.number}: ${marked.slugs.join(', ')} no longer in the registry`);
+		if (!dryRun) {
+			await api('POST', `/repos/${REPO}/issues/${issue.number}/comments`, {
+				body: `${marked.slugs.length > 1 ? 'These themes are' : 'This theme is'} no longer in the registry, so there is nothing left to do here.`
+			});
+			await api('PATCH', `/repos/${REPO}/issues/${issue.number}`, {
+				state: 'closed',
+				state_reason: 'not_planned'
+			});
+		}
+	}
 	nudgeIssues.push({
 		number: issue.number,
 		owner: marked.owner,

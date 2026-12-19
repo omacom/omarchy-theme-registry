@@ -27,7 +27,25 @@ export {
 	REPO_META_CODES,
 	type ValidateOptions
 } from './validate.ts';
-export { parseIssueForm, ISSUE_FORM_FIELDS, type IssueFormFields } from './issue-form.ts';
+export {
+	parseIssueForm,
+	formSections,
+	ISSUE_FORM_FIELDS,
+	type IssueFormFields
+} from './issue-form.ts';
+export {
+	REMOVAL_FORM_FIELDS,
+	REMOVAL_LABEL,
+	findListing,
+	overridesWithout,
+	parseRemovalForm,
+	removalBasis,
+	removalComment,
+	removalPrBody,
+	type RemovalBasis,
+	type RemovalForm,
+	type RemovalProblem
+} from './removal.ts';
 export { deriveTags, normalizeTag } from './tags.ts';
 export {
 	renderDigest,

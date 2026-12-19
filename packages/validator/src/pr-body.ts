@@ -34,7 +34,7 @@ const MAX_WALLPAPERS = 12;
 const STILL = /\.(jpe?g|png|webp|bmp|gif)$/;
 
 /** Untrusted text as plain Markdown text: no formatting, no HTML, no mentions, one line. */
-function text(s: string): string {
+export function text(s: string): string {
 	return s
 		.replace(/\s+/g, ' ')
 		.trim()
@@ -57,7 +57,7 @@ function message(s: string): string {
 }
 
 /** Untrusted text as inline code. */
-function code(s: string): string {
+export function code(s: string): string {
 	return `\`${s.replace(/`/g, "'").replace(/\s+/g, ' ')}\``;
 }
 

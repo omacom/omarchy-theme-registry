@@ -3,6 +3,7 @@ name: Submission published
 # When a submission PR (branch submit/<slug>) is merged, tell the author on the issue,
 # label it, and remove the branch. The catalog itself is rebuilt by build.yml on its six-hourly
 # schedule (merging themes/ does not trigger a build) or by a manual dispatch.
+# A merged removal PR (branch remove/<slug>, opened by remove.yml) gets the same treatment.
 
 on:
   pull_request:
@@ -39,4 +40,24 @@ jobs:
             gh issue close "$ISSUE" --repo "$GITHUB_REPOSITORY" || true
           fi
       - name: Delete the submission branch
+        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$REF" || true
+
+  removed:
+    if: github.event.pull_request.merged && startsWith(github.event.pull_request.head.ref, 'remove/')
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REF: ${{ github.event.pull_request.head.ref }}
+      BODY: ${{ github.event.pull_request.body }}
+    steps:
+      - name: Notify the removal request
+        run: |
+          SLUG="${REF#remove/}"
+          ISSUE=$(printf '%s' "$BODY" | grep -oiE '^closes #[0-9]+' | head -1 | grep -oE '[0-9]+' || true)
+          if [ -n "$ISSUE" ]; then
+            gh issue edit "$ISSUE" --repo "$GITHUB_REPOSITORY" --remove-label validated,auto-approve,needs-maintainer --add-label removed
+            gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body "Merged. \`$SLUG\` is out of the registry and leaves the marketplace at the next catalog build; those run every six hours. Copies people have installed are not touched. To list the theme again, submit it again."
+            gh issue close "$ISSUE" --repo "$GITHUB_REPOSITORY" || true
+          fi
+      - name: Delete the removal branch
         run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$REF" || true
