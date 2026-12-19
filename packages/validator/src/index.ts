@@ -87,6 +87,7 @@ export {
 	type PreviewVerdict,
 	type RejectedPreview
 } from './validate.ts';
+export { listedCollections } from './collections.ts';
 export {
 	SAMPLE_SIZE,
 	matchWallpapers,

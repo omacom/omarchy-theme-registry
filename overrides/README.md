@@ -42,6 +42,27 @@ The opposite case, a good preview the validator flags, is not an override file: 
 
 The id is that of the preview file the repository has at that moment, so the entry applies only to the preview you looked at. When the artist pushes a different `preview.png` it stops applying by itself, and the validator judges the new one; stale entries are harmless and can be removed whenever.
 
+## `collections.json`
+
+Seasonal collections: an array, each a hand-picked list of themes with the days of the year it is shown.
+
+```json
+[
+	{
+		"slug": "winter",
+		"title": "Winter collection",
+		"description": "Snow, frost and a little Christmas, for the cold months.",
+		"from": "12-01",
+		"until": "01-05",
+		"themes": ["omaclaus", "snow", "frost"]
+	}
+]
+```
+
+`from` and `until` are `MM-DD`, both days included, and repeat every year; a window may run over New Year. Inside its window a collection takes turns with Featured at the top of the site's home page, showing its first three themes, so order matters here. Outside it the home page shows nothing of it. Its own page (`/collections/<slug>` on the site) lists every theme and works all year, so links to it keep working.
+
+`slug` is the page address (lowercase words joined by hyphens) and `description` is optional. To retire a collection, delete it; to rest it for a year, leave it and it comes back by itself. A theme that is not in the catalog is left out of the published collection, and a collection with no themes left is not published.
+
 ## Slugs, not names
 
 Slugs are what Omarchy derives from the repository name (`omarchy-` prefix and `-theme` suffix removed, lowercased), so they can differ from the display name: "Black Gold" is `blackgold`, "Harbor Dark" is `harbordark`. Check `themes/` for the file name if in doubt.

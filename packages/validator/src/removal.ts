@@ -108,11 +108,16 @@ export function overridesWithout(
 	if (overrides.featured.includes(slug)) changed.push('featured');
 	if (slug in overrides.hidden) changed.push('hidden');
 	if (slug in overrides.wallpaper_previews) changed.push('wallpaper_previews');
+	if (overrides.collections.some((c) => c.themes.includes(slug))) changed.push('collections');
 	return {
 		overrides: {
 			featured: overrides.featured.filter((s) => s !== slug),
 			hidden: drop(overrides.hidden),
-			wallpaper_previews: drop(overrides.wallpaper_previews)
+			wallpaper_previews: drop(overrides.wallpaper_previews),
+			collections: overrides.collections.map((c) => ({
+				...c,
+				themes: c.themes.filter((s) => s !== slug)
+			}))
 		},
 		changed
 	};
@@ -188,7 +193,8 @@ export interface RemovalPrInput {
 const OVERRIDE_FILES: Record<keyof Overrides, string> = {
 	featured: 'overrides/featured.json',
 	hidden: 'overrides/hidden.json',
-	wallpaper_previews: 'overrides/wallpaper-previews.json'
+	wallpaper_previews: 'overrides/wallpaper-previews.json',
+	collections: 'overrides/collections.json'
 };
 
 /** The description of a removal's pull request. It states what was found; see the README. */

@@ -43,6 +43,7 @@ import {
 	deriveTags,
 	renderDigest,
 	installedChanges,
+	listedCollections,
 	ISSUE_COMMENT_LIMIT,
 	type FileChange,
 	type PreviewVerdict
@@ -370,7 +371,11 @@ const catalog = Catalog.parse({
 	schema_version: CATALOG_SCHEMA_VERSION,
 	generated_at: now,
 	omarchy_min: OMARCHY_MIN_VERSION,
-	themes
+	themes,
+	collections: listedCollections(
+		overrides.collections,
+		themes.map((t) => t.slug)
+	)
 });
 const min = CatalogMin.parse({
 	schema_version: CATALOG_SCHEMA_VERSION,

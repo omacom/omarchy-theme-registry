@@ -1,0 +1,25 @@
+[
+	{
+		"slug": "winter",
+		"title": "Winter collection",
+		"description": "Snow, frost and holiday vibes, for the cold months.",
+		"from": "12-01",
+		"until": "01-05",
+		"themes": [
+			"omaclaus",
+			"everforest-alpine-snow",
+			"sleighride",
+			"nordic-nightfall",
+			"yuletide",
+			"snow",
+			"underbough",
+			"frost",
+			"japan-night-hirosaki-yukiakari",
+			"christmas",
+			"alpine-60",
+			"omarchmas",
+			"lone-snow",
+			"nordr"
+		]
+	}
+]

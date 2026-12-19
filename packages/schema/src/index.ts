@@ -57,6 +57,24 @@ export const RegistryEntry = z.strictObject({
 });
 export type RegistryEntry = z.infer<typeof RegistryEntry>;
 
+/** A day of the year, `MM-DD`. */
+const MonthDay = z.string().regex(/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'expected MM-DD');
+
+/**
+ * A curator's picks for a season or an occasion. The site shows it on the home page from `from`
+ * to `until` (both days included) every year, and a window may run over New Year (`12-01` to
+ * `01-05`). `themes` are in the order they are shown.
+ */
+export const Collection = z.strictObject({
+	slug: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'lowercase words joined by hyphens'),
+	title: z.string().trim().min(1).max(40),
+	description: z.string().trim().min(1).max(160).optional(),
+	from: MonthDay,
+	until: MonthDay,
+	themes: z.array(Slug)
+});
+export type Collection = z.infer<typeof Collection>;
+
 /** `overrides/*.json` — curator-only fields that a re-submission can never overwrite. */
 export const Overrides = z.strictObject({
 	featured: z.array(Slug).default([]),
@@ -67,7 +85,13 @@ export const Overrides = z.strictObject({
 	 * preview file. The build flags the theme `PREVIEW_IS_WALLPAPER` for as long as its preview
 	 * is still that file, so the entry stops applying by itself when the artist replaces it.
 	 */
-	wallpaper_previews: z.record(Slug, z.string().regex(/^[0-9a-f]{40}$/)).default({})
+	wallpaper_previews: z.record(Slug, z.string().regex(/^[0-9a-f]{40}$/)).default({}),
+	collections: z
+		.array(Collection)
+		.default([])
+		.refine((all) => new Set(all.map((c) => c.slug)).size === all.length, {
+			message: 'two collections share a slug'
+		})
 });
 export type Overrides = z.infer<typeof Overrides>;
 
@@ -123,7 +147,9 @@ export const Catalog = z.strictObject({
 	schema_version: z.literal(CATALOG_SCHEMA_VERSION),
 	generated_at: isoDateTime,
 	omarchy_min: z.string(),
-	themes: z.array(CatalogTheme)
+	themes: z.array(CatalogTheme),
+	/** Seasonal collections; `themes` names only themes that are in this catalog. */
+	collections: z.array(Collection).default([])
 });
 export type Catalog = z.infer<typeof Catalog>;
 

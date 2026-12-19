@@ -86,7 +86,8 @@ if (entry) {
 		const names = {
 			featured: 'featured.json',
 			hidden: 'hidden.json',
-			wallpaper_previews: 'wallpaper-previews.json'
+			wallpaper_previews: 'wallpaper-previews.json',
+			collections: 'collections.json'
 		} as const;
 		for (const key of without.changed) files.push(join(OVERRIDES_DIR, names[key]));
 		if (args.write) {

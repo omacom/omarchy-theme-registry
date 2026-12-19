@@ -45,7 +45,13 @@ async function overrideProblems(): Promise<string[]> {
 	return [
 		...unknown('featured.json', overrides.featured),
 		...unknown('hidden.json', Object.keys(overrides.hidden)),
-		...unknown('wallpaper-previews.json', Object.keys(overrides.wallpaper_previews))
+		...unknown('wallpaper-previews.json', Object.keys(overrides.wallpaper_previews)),
+		...overrides.collections.flatMap((c) => [
+			...unknown(`collections.json (${c.slug})`, c.themes),
+			...(new Set(c.themes).size < c.themes.length
+				? [`collections.json (${c.slug}): a theme is listed twice`]
+				: [])
+		])
 	];
 }
 

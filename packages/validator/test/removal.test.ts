@@ -97,6 +97,14 @@ describe('removalBasis', () => {
 	});
 });
 
+const winter = {
+	slug: 'winter',
+	title: 'Winter collection',
+	from: '12-01',
+	until: '01-05',
+	themes: ['sunset-drive', 'nord']
+};
+
 describe('overridesWithout', () => {
 	it('takes the theme out of every override and names the files touched', () => {
 		const blob = 'a'.repeat(40);
@@ -104,20 +112,25 @@ describe('overridesWithout', () => {
 			{
 				featured: ['nord', 'sunset-drive'],
 				hidden: { nord: 'why' },
-				wallpaper_previews: { 'sunset-drive': blob, nord: blob }
+				wallpaper_previews: { 'sunset-drive': blob, nord: blob },
+				collections: [winter, { ...winter, slug: 'spring', themes: ['nord'] }]
 			},
 			'sunset-drive'
 		);
-		expect(out.changed).toEqual(['featured', 'wallpaper_previews']);
+		expect(out.changed).toEqual(['featured', 'wallpaper_previews', 'collections']);
 		expect(out.overrides).toEqual({
 			featured: ['nord'],
 			hidden: { nord: 'why' },
-			wallpaper_previews: { nord: blob }
+			wallpaper_previews: { nord: blob },
+			collections: [
+				{ ...winter, themes: ['nord'] },
+				{ ...winter, slug: 'spring', themes: ['nord'] }
+			]
 		});
 	});
 
 	it('changes nothing for a theme no override names', () => {
-		const overrides = { featured: ['nord'], hidden: {}, wallpaper_previews: {} };
+		const overrides = { featured: ['nord'], hidden: {}, wallpaper_previews: {}, collections: [] };
 		expect(overridesWithout(overrides, 'sunset-drive')).toEqual({ overrides, changed: [] });
 	});
 });

@@ -135,7 +135,8 @@ export async function loadOverrides(): Promise<Overrides> {
 		join(OVERRIDES_DIR, 'wallpaper-previews.json'),
 		{}
 	);
-	return Overrides.parse({ featured, hidden, wallpaper_previews });
+	const collections = await readJsonOr<unknown[]>(join(OVERRIDES_DIR, 'collections.json'), []);
+	return Overrides.parse({ featured, hidden, wallpaper_previews, collections });
 }
 
 export async function probeImage(
