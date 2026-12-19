@@ -75,6 +75,13 @@ export interface ValidateOptions {
 	 * to accept the one in `dir` now. No `PREVIEW_IS_WALLPAPER` then, unless the file changed.
 	 */
 	acceptedPreview?: string | true;
+	/**
+	 * A maintainer looked at the preview and sent the submission back (`/reject-preview`): the git
+	 * blob ids of the files rejected so far, or `true` to reject the one in `dir` now. The same
+	 * file is refused again (`PREVIEW_REJECTED`) however the automatic check judges it; a new
+	 * file is judged afresh. Accepting wins.
+	 */
+	rejectedPreview?: readonly string[] | true;
 }
 
 /** The id git gives a file with these bytes (`git hash-object`), as GitHub's tree API reports it. */
@@ -451,7 +458,17 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 					);
 			}
 		}
-		if (opts.sampleImage && !accepted && pf.bytes <= LIMITS.imageBytes) {
+		const rejected =
+			!accepted &&
+			(opts.rejectedPreview === true ||
+				(previewBlob !== null && (opts.rejectedPreview ?? []).includes(previewBlob)));
+		if (rejected)
+			r.error(
+				'PREVIEW_REJECTED',
+				`A maintainer looked at ${previewPath} and it does not show the theme in use: a preview should be a screenshot of your desktop with the theme applied, not a wallpaper, a poster, a collage or a palette card. Open a few apps (a terminal, an editor, the Omarchy menu), take a screenshot of the whole screen and save that as ${previewPath}.`,
+				previewPath
+			);
+		if (opts.sampleImage && !accepted && !rejected && pf.bytes <= LIMITS.imageBytes) {
 			const wallpaper = await wallpaperUsedAsPreview(
 				opts.dir,
 				previewPath,

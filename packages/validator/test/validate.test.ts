@@ -567,6 +567,30 @@ describe('repoFindings', () => {
 			expect((await check('0'.repeat(40))).codes).toContain('PREVIEW_IS_WALLPAPER');
 		});
 
+		it('refuses a preview a maintainer rejected, until the file changes or is accepted', async () => {
+			const dir = await theme('wall-rejected', 'night, with apps open');
+			const codes = async (over: object) =>
+				(
+					await validateTheme({
+						dir,
+						repoUrl: 'https://github.com/x/omarchy-fixture-theme',
+						meta: meta(),
+						probeImage: probe,
+						sampleImage,
+						submission: true,
+						...over
+					})
+				).errors.map((f) => f.code);
+			const blob = gitBlobId(Buffer.from('night, with apps open'));
+			expect(await codes({})).toEqual([]);
+			expect(await codes({ rejectedPreview: true })).toEqual(['PREVIEW_REJECTED']);
+			expect(await codes({ rejectedPreview: ['0'.repeat(40), blob] })).toEqual([
+				'PREVIEW_REJECTED'
+			]);
+			expect(await codes({ rejectedPreview: ['0'.repeat(40)] })).toEqual([]); // a new file
+			expect(await codes({ rejectedPreview: [blob], acceptedPreview: true })).toEqual([]);
+		});
+
 		it("applies the maintainers' say for a listed theme: accepted wins, flagged adds", async () => {
 			const plain = await validateTheme({
 				dir: await theme('wall-say-ok', 'night, with apps open'),

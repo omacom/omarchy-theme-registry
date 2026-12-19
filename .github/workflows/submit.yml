@@ -5,6 +5,10 @@ name: Submission
 # Commenting `/recheck` on the issue re-runs everything. Issues already `published` are left alone.
 # A maintainer commenting `/accept-preview` re-runs it too, accepting the preview the validator
 # took for the wallpaper (PREVIEW_IS_WALLPAPER): the entry records which file was accepted.
+# `/reject-preview` is the opposite, for a preview that passed but does not show the theme in use:
+# the submitter is told, the pull request is closed, and that file is refused until it is replaced
+# (the report carries a marker that later runs read back). Maintainers can write either command on
+# the issue or on its pull request; a failing run always closes the submission's pull request.
 #
 # Two jobs, so no write token is around while untrusted code is handled: `validate` clones the
 # submitted repository and decodes its images with a read-only token and no stored credentials,
@@ -35,18 +39,26 @@ jobs:
       contains(github.event.issue.labels.*.name, 'submission') &&
       !contains(github.event.issue.labels.*.name, 'theme-broken') &&
       !contains(github.event.issue.labels.*.name, 'published') &&
-      !github.event.issue.pull_request &&
       (
-        github.event_name == 'issues' ||
         (
-          startsWith(github.event.comment.body, '/recheck') &&
+          !github.event.issue.pull_request &&
           (
-            github.event.comment.user.login == github.event.issue.user.login ||
-            contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+            github.event_name == 'issues' ||
+            (
+              startsWith(github.event.comment.body, '/recheck') &&
+              (
+                github.event.comment.user.login == github.event.issue.user.login ||
+                contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+              )
+            )
           )
         ) ||
         (
-          startsWith(github.event.comment.body, '/accept-preview') &&
+          github.event_name == 'issue_comment' &&
+          (
+            startsWith(github.event.comment.body, '/accept-preview') ||
+            startsWith(github.event.comment.body, '/reject-preview')
+          ) &&
           contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
         )
       )
@@ -55,7 +67,10 @@ jobs:
     permissions:
       contents: read
       pull-requests: read # open submit/<slug> PRs claim their slugs
+      issues: read # the submission, and the previews rejected on it before
     outputs:
+      issue: ${{ steps.submission.outputs.issue }}
+      submitter: ${{ steps.submission.outputs.submitter }}
       ok: ${{ steps.validate.outputs.ok }}
       slug: ${{ steps.validate.outputs.slug }}
       name: ${{ steps.validate.outputs.name }}
@@ -73,22 +88,52 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
 
+      # A maintainer's command may come from the pull request; the submission is the issue it closes.
+      - name: Find the submission
+        id: submission
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NUMBER: ${{ github.event.issue.number }}
+          IS_PR: ${{ github.event.issue.pull_request && 'true' || 'false' }}
+          EVENT_BODY: ${{ github.event.issue.body }}
+        run: |
+          ISSUE="$NUMBER"
+          if [ "$IS_PR" = 'true' ]; then
+            ISSUE=$(printf '%s' "$EVENT_BODY" | grep -oiE '^closes #[0-9]+' | head -1 | grep -oE '[0-9]+' || true)
+            if [ -z "$ISSUE" ]; then
+              echo "::error::This pull request does not name the submission it closes."
+              exit 1
+            fi
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" > issue.json
+          if [ "$(jq -r '(.pull_request == null) and ([.labels[].name] | index("submission") != null) and ([.labels[].name] | index("published") == null) and ([.labels[].name] | index("theme-broken") == null)' issue.json)" != 'true' ]; then
+            echo "::error::#$ISSUE is not an open theme submission."
+            exit 1
+          fi
+          jq -r '.body // ""' issue.json > body.md
+          {
+            echo "issue=$ISSUE"
+            echo "submitter=$(jq -r .user.login issue.json)"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Validate submission
         id: validate
         env:
-          ISSUE_BODY: ${{ github.event.issue.body }}
-          SUBMITTER: ${{ github.event.issue.user.login }}
+          ISSUE: ${{ steps.submission.outputs.issue }}
+          SUBMITTER: ${{ steps.submission.outputs.submitter }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Maintainers only, whoever opened the issue: the submitter cannot accept their own preview.
-          ACCEPT_PREVIEW: >-
+          # Maintainers only (the job's `if` has checked who wrote the command): the submitter can
+          # neither accept nor reject their own preview.
+          COMMAND: >-
             ${{ github.event_name == 'issue_comment' &&
-            startsWith(github.event.comment.body, '/accept-preview') &&
-            contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) }}
+            contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
+            (startsWith(github.event.comment.body, '/accept-preview') && 'accept' ||
+            startsWith(github.event.comment.body, '/reject-preview') && 'reject') || '' }}
         run: |
-          printf '%s' "$ISSUE_BODY" > body.md
-          accept=()
-          if [ "$ACCEPT_PREVIEW" = 'true' ]; then accept=(--accept-preview); fi
-          node scripts/submit.ts --issue-body-file body.md --submitted-by "$SUBMITTER" --write --json "${accept[@]}" > result.json
+          say=()
+          if [ "$COMMAND" = 'accept' ]; then say=(--accept-preview); fi
+          if [ "$COMMAND" = 'reject' ]; then say=(--reject-preview); fi
+          node scripts/submit.ts --issue-body-file body.md --issue "$ISSUE" --submitted-by "$SUBMITTER" --write --json "${say[@]}" > result.json
           jq -r .markdown result.json > report.md
           jq -r '.pr_markdown // empty' result.json > pr-body.md
           {
@@ -124,8 +169,9 @@ jobs:
       pull-requests: write
     env:
       GH_TOKEN: ${{ secrets.SUBMIT_TOKEN || secrets.GITHUB_TOKEN }}
-      ISSUE: ${{ github.event.issue.number }}
-      SUBMITTER: ${{ github.event.issue.user.login }}
+      # The submission issue; when `validate` crashed before finding it, wherever the event came from.
+      ISSUE: ${{ needs.validate.outputs.issue || github.event.issue.number }}
+      SUBMITTER: ${{ needs.validate.outputs.submitter || github.event.issue.user.login }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -162,6 +208,18 @@ jobs:
       - name: Label as needs-changes
         if: needs.validate.outputs.ok != 'true'
         run: gh issue edit "$ISSUE" --remove-label validated,auto-approve --add-label needs-changes
+
+      # A submission that no longer passes (a failed recheck, a rejected preview) must not stay
+      # mergeable. The next run that passes opens a new pull request.
+      - name: Close the pull request
+        if: needs.validate.outputs.ok != 'true' && needs.validate.outputs.slug != ''
+        env:
+          SLUG: ${{ needs.validate.outputs.slug }}
+        run: |
+          PR=$(gh pr list --head "submit/$SLUG" --state open --json number,body --jq "[.[] | select(.body | test(\"^Closes #$ISSUE\\\\b\"))][0].number // empty")
+          if [ -n "$PR" ]; then
+            gh pr close "$PR" --delete-branch --comment "Sent back to the submitter: validation no longer passes (see #$ISSUE). A new pull request is opened when it does."
+          fi
 
       - name: Open or update the pull request
         if: needs.validate.outputs.ok == 'true'

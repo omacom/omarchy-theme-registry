@@ -17,10 +17,12 @@ import {
 	assignSlug,
 	deriveSlug,
 	parseIssueForm,
+	rejectedPreviews,
 	repoFindings,
 	submissionComment,
 	submissionPrBody,
-	validateTheme
+	validateTheme,
+	type IssueComment
 } from '@omarchy-themes/validator';
 import { RegistryEntry, type Finding, type ValidationReport } from '@omarchy-themes/schema';
 import {
@@ -41,6 +43,10 @@ const { values: args } = parseArgs({
 		'issue-body-file': { type: 'string' },
 		// a maintainer looked at the preview and accepts it (`/accept-preview` on the issue)
 		'accept-preview': { type: 'boolean', default: false },
+		// a maintainer looked at the preview and sends the submission back (`/reject-preview`)
+		'reject-preview': { type: 'boolean', default: false },
+		// the submission's issue: previews rejected earlier are read from its comments
+		issue: { type: 'string' },
 		write: { type: 'boolean', default: false },
 		json: { type: 'boolean', default: false }
 	}
@@ -98,6 +104,38 @@ const result: Result = {
 
 const fail = (code: string, message: string) => result.errors.push({ code, message });
 
+/** Previews maintainers rejected on this submission before, from the issue's comments. */
+async function rejectedEarlier(): Promise<string[]> {
+	if (!args.issue) return [];
+	const token = githubToken();
+	const comments: IssueComment[] = [];
+	for (let page = 1; ; page++) {
+		const res = await fetch(
+			`https://api.github.com/repos/${REGISTRY_REPO}/issues/${args.issue}/comments?per_page=100&page=${page}`,
+			{
+				headers: {
+					accept: 'application/vnd.github+json',
+					'user-agent': 'omarchy-themes-registry',
+					...(token ? { authorization: `Bearer ${token}` } : {})
+				}
+			}
+		);
+		if (!res.ok) throw new Error(`GitHub issue comments: ${res.status} ${await res.text()}`);
+		const batch = (await res.json()) as {
+			body: string | null;
+			author_association: string;
+			user: { type: string } | null;
+		}[];
+		for (const c of batch)
+			comments.push({
+				body: c.body ?? '',
+				association: c.author_association,
+				userType: c.user?.type ?? 'User'
+			});
+		if (batch.length < 100) return rejectedPreviews(comments);
+	}
+}
+
 const canon = repoInput ? canonicalRepoUrl(repoInput) : null;
 if (!repoInput) fail('NO_REPO', 'No repository URL found in the submission.');
 else if (!canon)
@@ -152,7 +190,8 @@ if (canon) {
 				probeImage,
 				sampleImage,
 				submission: true,
-				...(args['accept-preview'] ? { acceptedPreview: true as const } : {})
+				...(args['accept-preview'] ? { acceptedPreview: true as const } : {}),
+				rejectedPreview: args['reject-preview'] ? true : await rejectedEarlier()
 			});
 		} finally {
 			await co.cleanup();

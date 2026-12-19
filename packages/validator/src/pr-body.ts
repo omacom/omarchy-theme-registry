@@ -100,7 +100,7 @@ export function submissionPrBody(input: PrBodyInput): string {
 	lines.push('### Preview', '');
 	if (f.preview_path) {
 		lines.push(
-			'It should show the desktop with apps open: not just a wallpaper, a poster, a collage or a palette card. Compare it with the wallpapers below if in doubt.',
+			'It should show the desktop with apps open: not just a wallpaper, a poster, a collage or a palette card. Compare it with the wallpapers below if in doubt. If it does not, comment `/reject-preview` here: the submitter is asked for a real screenshot and this pull request is closed until they push one.',
 			'',
 			`<img src="${rawUrl(repo, sha, f.preview_path)}" alt="${attr(f.preview_path)}" width="900">`,
 			''
@@ -229,6 +229,41 @@ export interface SubmissionCommentInput {
 	previewAccepted: boolean;
 }
 
+/**
+ * How a rejection outlives the run that made it: the report that announces it starts with this
+ * marker, and later runs read the rejected files back from the issue's comments.
+ */
+export const SUBMISSION_MARKER = '<!-- omarchy-themes-submission -->';
+const rejectionMarker = (blob: string) => `<!-- preview-rejected blob=${blob} -->`;
+
+export interface IssueComment {
+	body: string;
+	/** GitHub's `author_association`: OWNER, MEMBER, COLLABORATOR, CONTRIBUTOR, NONE… */
+	association: string;
+	/** GitHub's `user.type`: User or Bot */
+	userType: string;
+}
+
+/**
+ * Git blob ids of the previews maintainers rejected on a submission, from its comments. Only the
+ * registry's own reports count: written by the bot or a maintainer, with the marker as the first
+ * thing in them, so nothing a repository or its artist can get quoted in a comment passes for one.
+ */
+export function rejectedPreviews(comments: IssueComment[]): string[] {
+	const trusted = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
+	const blobs = new Set<string>();
+	for (const c of comments) {
+		if (c.userType !== 'Bot' && !trusted.has(c.association)) continue;
+		const m = /^<!-- preview-rejected blob=([0-9a-f]{40}) -->/.exec(
+			c.body.startsWith(SUBMISSION_MARKER)
+				? c.body.slice(SUBMISSION_MARKER.length).trimStart()
+				: c.body
+		);
+		if (m) blobs.add(m[1]!);
+	}
+	return [...blobs];
+}
+
 /** More files than this under one finding are counted, not listed. */
 const MAX_PATHS = 10;
 
@@ -259,7 +294,10 @@ function findingList(findings: Finding[]): string[] {
 export function submissionComment(input: SubmissionCommentInput): string {
 	const { report } = input;
 	const title = input.name ? text(input.name) : 'This submission';
+	const rejected =
+		report?.errors.some((e) => e.code === 'PREVIEW_REJECTED') && report.facts.preview_blob;
 	const lines: string[] = [
+		...(rejected ? [rejectionMarker(rejected)] : []),
 		input.ok ? `## ✅ ${title} passed validation` : `## ❌ ${title} needs changes`,
 		''
 	];

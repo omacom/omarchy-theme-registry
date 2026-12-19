@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { ValidationReport } from '@omarchy-themes/schema';
 import {
+	SUBMISSION_MARKER,
+	rejectedPreviews,
 	submissionComment,
 	submissionPrBody,
 	type PrBodyInput,
@@ -268,5 +270,59 @@ describe('submissionComment', () => {
 			})
 		);
 		expect(body).not.toMatch(/<img src=x>|@everyone|\[a\]\(http/);
+	});
+});
+
+describe('rejected previews', () => {
+	const A = 'a'.repeat(40);
+	const B = 'c'.repeat(40);
+	const rejectedReport = (blob: string) =>
+		submissionComment({
+			ok: false,
+			name: 'Dune',
+			slug: 'dune',
+			derivedSlug: 'dune',
+			repo: 'https://github.com/artist/omarchy-dune-theme',
+			sha: SHA,
+			ownerVerified: true,
+			errors: [],
+			report: report({
+				ok: false,
+				errors: [
+					{ code: 'PREVIEW_REJECTED', message: 'A maintainer looked at it.', path: 'preview.png' }
+				],
+				facts: { ...report().facts, preview_blob: blob }
+			}),
+			previewAccepted: false
+		});
+	const bot = (body: string) => ({ body, association: 'NONE', userType: 'Bot' });
+
+	it('marks the report of a rejection with the file that was rejected', () => {
+		const body = rejectedReport(A);
+		expect(body.startsWith(`<!-- preview-rejected blob=${A} -->\n## ❌ Dune needs changes`)).toBe(
+			true
+		);
+		expect(body).toContain('- **PREVIEW_REJECTED** `preview.png` — A maintainer looked at it.');
+	});
+
+	it('reads every rejected file back from the reports on the issue', () => {
+		const comments = [
+			bot(`${SUBMISSION_MARKER}\n${rejectedReport(A)}`),
+			bot(`${SUBMISSION_MARKER}\n## ✅ Dune passed validation`),
+			{ body: rejectedReport(B), association: 'MEMBER', userType: 'User' }
+		];
+		expect(rejectedPreviews(comments)).toEqual([A, B]);
+		expect(rejectedPreviews([])).toEqual([]);
+	});
+
+	it('takes no marker from the submitter, or from text quoted inside a report', () => {
+		const marker = `<!-- preview-rejected blob=${B} -->`;
+		const comments = [
+			{ body: marker, association: 'NONE', userType: 'User' },
+			{ body: marker, association: 'CONTRIBUTOR', userType: 'User' },
+			// a file named like the marker, listed in the bot's own report
+			bot(`${SUBMISSION_MARKER}\n## ✅ Dune passed validation\n\n\`${marker}\``)
+		];
+		expect(rejectedPreviews(comments)).toEqual([]);
 	});
 });
