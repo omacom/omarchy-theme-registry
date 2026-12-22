@@ -25,3 +25,5 @@ jobs:
       - run: pnpm lint
       - run: pnpm check
       - run: pnpm test
+      - name: Validate registry entries
+        run: node --input-type=module -e "import { loadRegistry } from './scripts/lib.ts'; const r = await loadRegistry(); console.log(r.length + ' themes ok');"
