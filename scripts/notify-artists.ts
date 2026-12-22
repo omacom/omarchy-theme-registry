@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import {
 	BROKEN_LABEL,
+	GithubClient,
 	PREVIEW_CODE,
 	PREVIEW_LABEL,
 	canonicalRepoUrl,
@@ -36,6 +37,7 @@ import {
 	githubToken,
 	loadRegistry,
 	log,
+	mapLimit,
 	readJson
 } from './lib.ts';
 
@@ -49,39 +51,18 @@ const { values: args } = parseArgs({
 const dryRun = args['dry-run'];
 const token = githubToken();
 if (!token) throw new Error('GITHUB_TOKEN is required');
+const gh = new GithubClient({ token });
 
-async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
-	const res = await fetch(`https://api.github.com${path}`, {
-		method,
-		headers: {
-			accept: 'application/vnd.github+json',
-			authorization: `Bearer ${token}`,
-			'user-agent': 'omarchy-themes-registry',
-			'x-github-api-version': '2022-11-28',
-			...(body === undefined ? {} : { 'content-type': 'application/json' })
-		},
-		...(body === undefined ? {} : { body: JSON.stringify(body) })
-	});
-	if (!res.ok) throw new Error(`GitHub ${method} ${path}: ${res.status} ${await res.text()}`);
-	return (res.status === 204 ? undefined : await res.json()) as T;
-}
+const api = <T = undefined>(method: string, path: string, body?: unknown): Promise<T> =>
+	gh.mutate<T>(method, path, body);
 
-async function all<T>(path: string): Promise<T[]> {
-	const out: T[] = [];
-	for (let page = 1; ; page++) {
-		const batch = await api<T[]>(
-			'GET',
-			`${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${page}`
-		);
-		out.push(...batch);
-		if (batch.length < 100) return out;
-	}
-}
+const all = <T>(path: string): Promise<T[]> => gh.paginate<T>(path);
 
 interface Issue {
 	number: number;
 	body: string | null;
 	state: 'open' | 'closed';
+	comments?: number;
 	labels: { name: string }[];
 	pull_request?: unknown;
 }
@@ -153,20 +134,26 @@ const repoOfIssue = (issue: Issue): string | null => {
 };
 
 // Closed ones too: an issue someone closed while the theme is still out is still its issue.
-const issues: HealthIssue[] = [];
-for (const issue of await all<Issue>(`/repos/${REPO}/issues?labels=${BROKEN_LABEL}&state=all`)) {
-	if (issue.pull_request) continue;
+const brokenCandidates = (
+	await all<Issue>(`/repos/${REPO}/issues?labels=${BROKEN_LABEL}&state=all`)
+).flatMap((issue) => {
+	if (issue.pull_request) return [];
 	const repo = repoOfIssue(issue);
-	if (!repo) continue;
-	const comments = await all<{ body: string }>(`/repos/${REPO}/issues/${issue.number}/comments`);
+	return repo ? [{ issue, repo }] : [];
+});
+const issues: HealthIssue[] = await mapLimit(brokenCandidates, 6, async ({ issue, repo }) => {
+	const comments =
+		issue.comments === 0
+			? []
+			: await all<{ body: string }>(`/repos/${REPO}/issues/${issue.number}/comments`);
 	const text = [issue.body ?? '', ...comments.map((c) => c.body)].join('\n');
-	issues.push({
+	return {
 		number: issue.number,
 		repo,
 		lastCodes: codesFromMarker(text),
 		open: issue.state === 'open'
-	});
-}
+	};
+});
 
 // The published submission for a repo, or its latest one.
 const submissionIssues = new Map<string, number>();
@@ -196,32 +183,38 @@ log(
 
 // Closed ones too: a theme is asked about once. Themes no longer in the registry are dropped,
 // so one that was removed does not hold its artist's issue open.
-const nudgeIssues: NudgeIssue[] = [];
-for (const issue of await all<Issue>(`/repos/${REPO}/issues?labels=${PREVIEW_LABEL}&state=all`)) {
-	if (issue.pull_request) continue;
-	const comments = await all<{ body: string }>(`/repos/${REPO}/issues/${issue.number}/comments`);
-	const marked = nudgeFromMarkers([issue.body ?? '', ...comments.map((c) => c.body)].join('\n'));
-	if (!marked) continue;
-	// Every theme it asked about has been removed since: nothing is left to ask for.
-	if (issue.state === 'open' && marked.slugs.length && !marked.slugs.some((s) => bySlug.has(s))) {
-		log(`preview close #${issue.number}: ${marked.slugs.join(', ')} no longer in the registry`);
-		if (!dryRun) {
-			await api('POST', `/repos/${REPO}/issues/${issue.number}/comments`, {
-				body: `${marked.slugs.length > 1 ? 'These themes are' : 'This theme is'} no longer in the registry, so there is nothing left to do here.`
-			});
-			await api('PATCH', `/repos/${REPO}/issues/${issue.number}`, {
-				state: 'closed',
-				state_reason: 'not_planned'
-			});
+const nudgeCandidates = (
+	await all<Issue>(`/repos/${REPO}/issues?labels=${PREVIEW_LABEL}&state=all`)
+).filter((issue) => !issue.pull_request);
+const nudgeIssues: NudgeIssue[] = (
+	await mapLimit(nudgeCandidates, 6, async (issue) => {
+		const comments =
+			issue.comments === 0
+				? []
+				: await all<{ body: string }>(`/repos/${REPO}/issues/${issue.number}/comments`);
+		const marked = nudgeFromMarkers([issue.body ?? '', ...comments.map((c) => c.body)].join('\n'));
+		if (!marked) return null;
+		// Every theme it asked about has been removed since: nothing is left to ask for.
+		if (issue.state === 'open' && marked.slugs.length && !marked.slugs.some((s) => bySlug.has(s))) {
+			log(`preview close #${issue.number}: ${marked.slugs.join(', ')} no longer in the registry`);
+			if (!dryRun) {
+				await api('POST', `/repos/${REPO}/issues/${issue.number}/comments`, {
+					body: `${marked.slugs.length > 1 ? 'These themes are' : 'This theme is'} no longer in the registry, so there is nothing left to do here.`
+				});
+				await api('PATCH', `/repos/${REPO}/issues/${issue.number}`, {
+					state: 'closed',
+					state_reason: 'not_planned'
+				});
+			}
 		}
-	}
-	nudgeIssues.push({
-		number: issue.number,
-		owner: marked.owner,
-		slugs: marked.slugs.filter((slug) => bySlug.has(slug)),
-		open: issue.state === 'open'
-	});
-}
+		return {
+			number: issue.number,
+			owner: marked.owner,
+			slugs: marked.slugs.filter((slug) => bySlug.has(slug)),
+			open: issue.state === 'open'
+		};
+	})
+).filter((x): x is NudgeIssue => x !== null);
 const nudges = planNudges({
 	flagged,
 	listed: catalog.themes.map((t) => t.slug),

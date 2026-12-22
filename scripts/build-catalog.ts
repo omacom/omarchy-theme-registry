@@ -216,7 +216,9 @@ async function buildOne(entry: RegistryEntry): Promise<Outcome> {
 		cached?.preview && (await exists(join(PREVIEW_CACHE, slug, sha, '1200.webp')))
 	);
 	const isCachedFailure = Boolean(
-		cached && !cached.preview && (cached.report.errors.length > 0 || !cached.report.facts.preview_path)
+		cached &&
+		!cached.preview &&
+		(cached.report.errors.length > 0 || !cached.report.facts.preview_path)
 	);
 	// Same commit and same validation code: the cached report still holds (including failed/no-preview repos).
 	if (
@@ -318,7 +320,9 @@ async function buildOne(entry: RegistryEntry): Promise<Outcome> {
 
 	const urls = await previewUrls(slug, sha);
 	const findings: Finding[] = [
-		...report.warnings.filter((w) => !w.code.startsWith('REPO_') && w.code !== 'PREVIEW_IS_WALLPAPER'),
+		...report.warnings.filter(
+			(w) => !w.code.startsWith('REPO_') && w.code !== 'PREVIEW_IS_WALLPAPER'
+		),
 		...(wallpaperPreview
 			? [
 					{
@@ -444,7 +448,9 @@ await writeFile(join(OUT, 'catalog.json.sha256'), catalogSha + '\n');
 await writeFile(join(OUT, 'catalog.min.json'), minJson);
 await writeFile(join(OUT, 'catalog.min.json.sha256'), minSha + '\n');
 await writeFile(join(OUT, 'manifest.json'), JSON.stringify(manifest));
-await mapLimit(themes, 16, (t) => writeFile(join(OUT, 'themes', `${t.slug}.json`), JSON.stringify(t)));
+await mapLimit(themes, 16, (t) =>
+	writeFile(join(OUT, 'themes', `${t.slug}.json`), JSON.stringify(t))
+);
 
 // Prune stale .work/cache and .work/previews entries on full builds.
 if (!only) {

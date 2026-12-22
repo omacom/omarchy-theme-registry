@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { selectStaleKeys, shouldUpload, themeSlugFromKey } from '../../../scripts/upload-helpers.ts';
+import {
+	selectStaleKeys,
+	shouldUpload,
+	themeSlugFromKey
+} from '../../../scripts/upload-helpers.ts';
 
 describe('upload helpers', () => {
 	it('extracts slugs only from v1/themes/<slug>.json', () => {

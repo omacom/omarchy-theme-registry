@@ -12,8 +12,7 @@
  */
 import { parseArgs } from 'node:util';
 import { join } from 'node:path';
-import { readFile, rm, writeFile } from 'node:fs/promises';
-import * as prettier from 'prettier';
+import { readFile, rm } from 'node:fs/promises';
 import {
 	GithubClient,
 	canonicalRepoUrl,
@@ -26,7 +25,14 @@ import {
 	type RemovalBasis,
 	type RemovalProblem
 } from '@omarchy-themes/validator';
-import { OVERRIDES_DIR, THEMES_DIR, githubToken, loadOverrides, loadRegistry } from './lib.ts';
+import {
+	OVERRIDES_DIR,
+	THEMES_DIR,
+	githubToken,
+	loadOverrides,
+	loadRegistry,
+	writeJson
+} from './lib.ts';
 
 const { values: args } = parseArgs({
 	options: {
@@ -91,17 +97,9 @@ if (entry) {
 		for (const key of without.changed) files.push(join(OVERRIDES_DIR, names[key]));
 		if (args.write) {
 			await rm(files[0]!);
-			// Formatted as the repository's files are, so the pull request passes the format check.
+			// Formatted as the repository's files are (tab-indented JSON), so the pull request passes lint.
 			for (const key of without.changed) {
-				const path = join(OVERRIDES_DIR, names[key]);
-				const options = (await prettier.resolveConfig(path)) ?? {};
-				await writeFile(
-					path,
-					await prettier.format(JSON.stringify(without.overrides[key]), {
-						...options,
-						filepath: path
-					})
-				);
+				await writeJson(join(OVERRIDES_DIR, names[key]), without.overrides[key]);
 			}
 		}
 	}
