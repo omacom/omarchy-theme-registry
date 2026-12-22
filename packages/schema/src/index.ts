@@ -116,6 +116,14 @@ export const Palette = z.object(
 );
 export type Palette = z.infer<typeof Palette>;
 
+/** Output of the validator for one repo. */
+export const Finding = z.strictObject({
+	code: z.string().regex(/^[A-Z][A-Z0-9_]+$/),
+	message: z.string(),
+	path: z.string().optional()
+});
+export type Finding = z.infer<typeof Finding>;
+
 export const PreviewImage = z.strictObject({
 	src: z.url(),
 	thumb: z.url(),
@@ -150,6 +158,10 @@ export const CatalogTheme = z.strictObject({
 	tags: z.array(z.string()),
 	featured: z.boolean(),
 	warnings: z.array(z.string()),
+	/** Detailed non-repository warnings, for UI hints alongside `warnings`. */
+	findings: z.array(Finding).optional(),
+	/** Whether the upstream GitHub repository is archived. */
+	archived: z.boolean().optional(),
 	install: z
 		.string()
 		.describe('the command to paste: `omarchy theme install <slug>`, pinned to `commit`')
@@ -180,24 +192,37 @@ export const CatalogMinTheme = CatalogTheme.pick({
 	author: GithubLogin,
 	thumb: z.url(),
 	accent: hex,
-	background: hex
+	background: hex,
+	foreground: hex.optional(),
+	stars: z.int().nonnegative().optional(),
+	added_at: isoDate.optional(),
+	tags: z.array(z.string()).optional(),
+	has_video: z.boolean().optional()
 });
 export type CatalogMinTheme = z.infer<typeof CatalogMinTheme>;
 
 export const CatalogMin = z.strictObject({
 	schema_version: z.literal(CATALOG_SCHEMA_VERSION),
 	generated_at: isoDateTime,
-	themes: z.array(CatalogMinTheme)
+	omarchy_min: z.string().optional(),
+	themes: z.array(CatalogMinTheme),
+	collections: z.array(Collection).default([])
 });
 export type CatalogMin = z.infer<typeof CatalogMin>;
 
-/** Output of the validator for one repo. */
-export const Finding = z.strictObject({
-	code: z.string().regex(/^[A-Z][A-Z0-9_]+$/),
-	message: z.string(),
-	path: z.string().optional()
+const sha256Hex = z.string().regex(/^[0-9a-f]{64}$/, 'expected lowercase sha256 hex');
+
+export const CatalogManifest = z.strictObject({
+	schema_version: z.literal(CATALOG_SCHEMA_VERSION),
+	generated_at: isoDateTime,
+	omarchy_min: z.string(),
+	theme_count: z.int().nonnegative(),
+	files: z.strictObject({
+		catalog: z.strictObject({ path: z.string(), sha256: sha256Hex }),
+		catalog_min: z.strictObject({ path: z.string(), sha256: sha256Hex })
+	})
 });
-export type Finding = z.infer<typeof Finding>;
+export type CatalogManifest = z.infer<typeof CatalogManifest>;
 
 export const ValidationReport = z.strictObject({
 	ok: z.boolean(),
