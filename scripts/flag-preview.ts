@@ -12,7 +12,7 @@
  */
 import { join } from 'node:path';
 import { PREVIEW_CANDIDATES } from '@omarchy-themes/schema';
-import { repoOwnerAndName } from '@omarchy-themes/validator';
+import { GithubClient, repoOwnerAndName } from '@omarchy-themes/validator';
 import {
 	OVERRIDES_DIR,
 	THEMES_DIR,
@@ -32,19 +32,13 @@ if (!slugs.length)
 const file = join(OVERRIDES_DIR, 'wallpaper-previews.json');
 const flagged = await readJsonOr<Record<string, string>>(file, {});
 const bySlug = new Map((await loadRegistry()).map((e) => [e.slug, e]));
-const token = githubToken();
+const gh = new GithubClient({ token: githubToken() });
 let failed = false;
 
 /** Git blob id of the file the build renders: the first preview candidate at the repository root. */
 async function currentPreview(repo: string): Promise<{ path: string; sha: string } | string> {
 	const { owner, name } = repoOwnerAndName(repo);
-	const res = await fetch(`https://api.github.com/repos/${owner}/${name}/git/trees/HEAD`, {
-		headers: {
-			accept: 'application/vnd.github+json',
-			'user-agent': 'omarchy-themes-registry',
-			...(token ? { authorization: `Bearer ${token}` } : {})
-		}
-	});
+	const res = await gh.request('GET', `/repos/${owner}/${name}/git/trees/HEAD`);
 	if (!res.ok) return `GitHub answered ${res.status} for ${repo}`;
 	const { tree } = (await res.json()) as { tree: { path: string; type: string; sha: string }[] };
 	const preview = PREVIEW_CANDIDATES.map((c) =>

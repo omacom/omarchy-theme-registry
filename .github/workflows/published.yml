@@ -25,7 +25,7 @@ jobs:
       - name: Notify the submission issue
         run: |
           SLUG="${REF#submit/}"
-          ISSUE=$(printf '%s' "$BODY" | grep -oiE 'closes #[0-9]+' | head -1 | grep -oE '[0-9]+' || true)
+          ISSUE=$(printf '%s' "$BODY" | grep -oiE '^closes #[0-9]+' | head -1 | grep -oE '[0-9]+' || true)
           if [ -n "$ISSUE" ]; then
             gh issue edit "$ISSUE" --repo "$GITHUB_REPOSITORY" --remove-label validated,auto-approve,needs-changes --add-label published
             # PRE-LAUNCH COPY. themes.omarchy.org is not public yet, so this deliberately does not

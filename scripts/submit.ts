@@ -107,36 +107,22 @@ const result: Result = {
 
 const fail = (code: string, message: string) => result.errors.push({ code, message });
 
+const gh = new GithubClient({ token: githubToken() });
+
 /** Previews maintainers rejected on this submission before, from the issue's comments. */
 async function rejectedEarlier(): Promise<RejectedPreview[]> {
 	if (!args.issue) return [];
-	const token = githubToken();
-	const comments: IssueComment[] = [];
-	for (let page = 1; ; page++) {
-		const res = await fetch(
-			`https://api.github.com/repos/${REGISTRY_REPO}/issues/${args.issue}/comments?per_page=100&page=${page}`,
-			{
-				headers: {
-					accept: 'application/vnd.github+json',
-					'user-agent': 'omarchy-themes-registry',
-					...(token ? { authorization: `Bearer ${token}` } : {})
-				}
-			}
-		);
-		if (!res.ok) throw new Error(`GitHub issue comments: ${res.status} ${await res.text()}`);
-		const batch = (await res.json()) as {
-			body: string | null;
-			author_association: string;
-			user: { type: string } | null;
-		}[];
-		for (const c of batch)
-			comments.push({
-				body: c.body ?? '',
-				association: c.author_association,
-				userType: c.user?.type ?? 'User'
-			});
-		if (batch.length < 100) return rejectedPreviews(comments);
-	}
+	const batch = await gh.paginate<{
+		body: string | null;
+		author_association: string;
+		user: { type: string } | null;
+	}>(`/repos/${REGISTRY_REPO}/issues/${args.issue}/comments`);
+	const comments: IssueComment[] = batch.map((c) => ({
+		body: c.body ?? '',
+		association: c.author_association,
+		userType: c.user?.type ?? 'User'
+	}));
+	return rejectedPreviews(comments);
 }
 
 const canon = repoInput ? canonicalRepoUrl(repoInput) : null;
@@ -155,7 +141,6 @@ let rejected: RejectedPreview[] = [];
 
 if (canon) {
 	result.repo = canon;
-	const gh = new GithubClient({ token: githubToken() });
 	const meta = await gh.repo(canon);
 	if (!meta.missing && meta.movedTo) result.repo = meta.movedTo;
 

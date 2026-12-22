@@ -98,6 +98,7 @@ jobs:
       # listed theme changed post nothing, so the issue is a history of changes rather than runs.
       - name: Post the change digest on the pinned issue
         if: ${{ vars.R2_BUCKET != '' }}
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

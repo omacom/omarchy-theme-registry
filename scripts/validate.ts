@@ -101,10 +101,29 @@ for (const { repo, slug } of repos) {
 	const meta = await gh.repo(repo);
 	let report: ValidationReport;
 	if (meta.missing) {
-		report = await validateTheme({ dir: process.cwd(), repoUrl: repo, meta, probeImage });
-		report.errors = report.errors.filter((e) => e.code === 'REPO_MISSING');
-		report.warnings = [];
-		report.ok = false;
+		report = {
+			ok: false,
+			errors: [{ code: 'REPO_MISSING', message: 'Repository does not exist or is not public.' }],
+			warnings: [],
+			facts: {
+				slug: null,
+				mode: null,
+				hue: null,
+				colors: null,
+				palette_source: null,
+				palette_complete: false,
+				generation: null,
+				ignored_on_install: [],
+				backgrounds: { count: 0, has_video: false, total_bytes: 0 },
+				preview_path: null,
+				preview_blob: null,
+				installed_files: [],
+				has_readme: false,
+				has_license_file: false,
+				file_count: 0,
+				total_bytes: 0
+			}
+		};
 	} else {
 		// A listed theme is held to the repository its entry pins, as in the catalog build.
 		const entry = slug ? bySlug.get(slug) : undefined;
