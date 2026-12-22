@@ -57,24 +57,23 @@ export async function fetchPublishedCatalog(): Promise<{
 }
 
 /**
- * The code a validation report depends on: the validator modules `validateTheme` runs and the
- * schema with its mirrored Omarchy constants. The build keeps a cached report only while this is
- * unchanged, so a rule change (or a fixed false positive) reaches every theme on the next build,
- * not only those whose artist happens to push.
+ * The code a validation report depends on: every `.ts` module under `packages/validator/src` and
+ * `packages/schema/src`. The build keeps a cached report only while this is unchanged, so a rule
+ * change (or a fixed false positive) reaches every theme on the next build, not only those whose
+ * artist happens to push.
  */
-const VALIDATION_SOURCES = [
-	'packages/validator/src/validate.ts',
-	'packages/validator/src/inspect.ts',
-	'packages/validator/src/palette.ts',
-	'packages/validator/src/preview-match.ts',
-	'packages/validator/src/slug.ts',
-	'packages/schema/src/constants.ts',
-	'packages/schema/src/index.ts'
-];
+const VALIDATION_DIRS = ['packages/validator/src', 'packages/schema/src'];
 
 export async function validatorVersion(): Promise<string> {
 	const hash = createHash('sha256');
-	for (const f of VALIDATION_SOURCES) hash.update(f).update(await readFile(join(ROOT, f)));
+	const files: string[] = [];
+	for (const dir of VALIDATION_DIRS) {
+		for (const entry of await readdir(join(ROOT, dir))) {
+			if (entry.endsWith('.ts')) files.push(`${dir}/${entry}`);
+		}
+	}
+	files.sort();
+	for (const f of files) hash.update(f).update(await readFile(join(ROOT, f)));
 	return hash.digest('hex').slice(0, 16);
 }
 
