@@ -173,4 +173,24 @@ describe('GithubClient helpers & concurrency', () => {
 		expect(await client.mutate('DELETE', '/repos/o/r/issues/1/labels/x')).toBeUndefined();
 		expect(seen.every((s) => s.version === '2022-11-28')).toBe(true);
 	});
+
+	it('does not retry mutating POST requests on 500 errors, while retrying GET', async () => {
+		let postCalls = 0;
+		let getCalls = 0;
+		const fetchImpl = (async (_url: string, init?: RequestInit) => {
+			const method = init?.method ?? 'GET';
+			if (method === 'POST') {
+				postCalls++;
+				return new Response('boom', { status: 500 });
+			}
+			getCalls++;
+			if (getCalls === 1) return new Response('boom', { status: 500 });
+			return Response.json({ ok: true });
+		}) as typeof fetch;
+		const client = new GithubClient({ token: 't', fetchImpl });
+		await expect(client.mutate('POST', '/repos/o/r/issues', { title: 'hi' })).rejects.toThrow();
+		expect(postCalls).toBe(1);
+		expect(await client.getJson<{ ok: boolean }>('/repos/o/r/issues')).toEqual({ ok: true });
+		expect(getCalls).toBe(2);
+	});
 });

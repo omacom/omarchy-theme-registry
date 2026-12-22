@@ -500,7 +500,8 @@ const report = {
 		outcomes.flatMap((o) =>
 			o.status === 'ok' && o.theme.warnings.length ? [[o.slug, o.theme.warnings]] : []
 		)
-	)
+	),
+	previous_commits: Object.fromEntries((published?.themes ?? []).map((t) => [t.slug, t.commit]))
 };
 // For maintainers (run summary and saved run files), not published: it sits outside dist/v1/.
 await writeJson(join(DIST_DIR, 'report.json'), report);

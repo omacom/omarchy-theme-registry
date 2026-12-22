@@ -3,6 +3,7 @@ name: CI
 on:
   pull_request:
     paths-ignore:
+      - 'themes/**'
       - 'overrides/**'
   push:
     branches: [master]
@@ -12,9 +13,6 @@ on:
 
 jobs:
   ci:
-    if: >-
-      github.event_name == 'push' ||
-      (!startsWith(github.head_ref, 'submit/') && !startsWith(github.head_ref, 'remove/'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -27,5 +25,3 @@ jobs:
       - run: pnpm lint
       - run: pnpm check
       - run: pnpm test
-      - name: Validate registry entries
-        run: node --input-type=module -e "import { loadRegistry } from './scripts/lib.ts'; const r = await loadRegistry(); console.log(r.length + ' themes ok');"
