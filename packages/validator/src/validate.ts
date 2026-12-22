@@ -142,13 +142,24 @@ async function wallpaperUsedAsPreview(
 	const preview = await sampleImage(`${dir}/${previewPath}`, SAMPLE_SIZE);
 	if (!preview) return null;
 	const stills = new Set<string>(BACKGROUND_COMPANION_STILL_EXTENSIONS);
+	const candidates = wallpapers.filter(
+		(f) => stills.has(extname(f.path).slice(1)) && f.bytes <= LIMITS.imageBytes
+	);
+	const loaded: (ImageSample | null)[] = new Array(candidates.length).fill(null);
+	let next = 0;
+	const worker = async () => {
+		while (next < candidates.length) {
+			const i = next++;
+			loaded[i] = await sampleImage(`${dir}/${candidates[i]!.path}`, SAMPLE_SIZE);
+		}
+	};
+	await Promise.all(Array.from({ length: Math.min(4, candidates.length) }, worker));
 	const paths: string[] = [];
 	const samples: ImageSample[] = [];
-	for (const f of wallpapers) {
-		if (!stills.has(extname(f.path).slice(1)) || f.bytes > LIMITS.imageBytes) continue;
-		const sample = await sampleImage(`${dir}/${f.path}`, SAMPLE_SIZE);
+	for (let i = 0; i < candidates.length; i++) {
+		const sample = loaded[i];
 		if (!sample) continue;
-		paths.push(f.path);
+		paths.push(candidates[i]!.path);
 		samples.push(sample);
 	}
 	const match = matchWallpapers(preview, samples);
@@ -545,7 +556,7 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 			'Script, launcher or binary. It stays in your repository; a marketplace install does not check it out.',
 			p
 		);
-	const installed = installedFiles(tree);
+	const installed = installedFiles(tree, backgrounds);
 
 	for (const f of tree.files) {
 		if (f.isSymlink || f.path.startsWith('backgrounds/') || f.path === previewPath) continue;

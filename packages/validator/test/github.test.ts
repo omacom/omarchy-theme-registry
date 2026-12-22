@@ -130,3 +130,47 @@ describe('GithubClient.pendingSubmissions', () => {
 		expect([...pending]).toEqual([['nord', 'https://github.com/a/omarchy-nord-theme']]);
 	});
 });
+
+describe('GithubClient helpers & concurrency', () => {
+	it('dispatches multiple GraphQL chunks concurrently (up to 3)', async () => {
+		const urls = Array.from({ length: 160 }, (_, i) => `https://github.com/o/r${i}`);
+		let inFlight = 0;
+		let maxInFlight = 0;
+		const fetchImpl = (async (_url: string, init: RequestInit) => {
+			inFlight++;
+			maxInFlight = Math.max(maxInFlight, inFlight);
+			await new Promise((r) => setTimeout(r, 15));
+			const { variables } = JSON.parse(init.body as string) as {
+				variables: Record<string, string>;
+			};
+			const data = Object.fromEntries(
+				Object.keys(variables)
+					.filter((k) => k.startsWith('o'))
+					.map((k) => [`r${k.slice(1)}`, node(variables[k]!, variables[`n${k.slice(1)}`]!)])
+			);
+			inFlight--;
+			return Response.json({ data });
+		}) as typeof fetch;
+		const out = await new GithubClient({ token: 't', fetchImpl }).repos(urls);
+		expect(out.size).toBe(160);
+		expect(maxInFlight).toBeGreaterThan(1);
+		expect(maxInFlight).toBeLessThanOrEqual(3);
+	});
+
+	it('paginates and handles 204 mutate responses with api version header', async () => {
+		const seen: { method: string; url: string; version: string | null }[] = [];
+		const fetchImpl = (async (url: string, init?: RequestInit) => {
+			const method = init?.method ?? 'GET';
+			const headers = new Headers(init?.headers);
+			seen.push({ method, url, version: headers.get('x-github-api-version') });
+			if (method === 'DELETE') return new Response(null, { status: 204 });
+			const page = new URL(url).searchParams.get('page');
+			return Response.json(page === '1' ? Array.from({ length: 100 }, (_, i) => i) : [100]);
+		}) as typeof fetch;
+		const client = new GithubClient({ token: 't', fetchImpl });
+		const items = await client.paginate<number>('/repos/o/r/issues?state=open');
+		expect(items).toHaveLength(101);
+		expect(await client.mutate('DELETE', '/repos/o/r/issues/1/labels/x')).toBeUndefined();
+		expect(seen.every((s) => s.version === '2022-11-28')).toBe(true);
+	});
+});

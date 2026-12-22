@@ -22,7 +22,7 @@ export async function cloneRepo(
 	opts: { sha?: string | undefined; baseDir?: string | undefined; timeoutMs?: number } = {}
 ): Promise<Checkout> {
 	const base = opts.baseDir ?? (await mkdtemp(join(tmpdir(), 'omarchy-theme-')));
-	const dir = opts.baseDir ? base : base;
+	const dir = base;
 	const timeout = opts.timeoutMs ?? 120_000;
 	const git = (args: string[], cwd?: string) =>
 		exec('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'protocol.file.allow=never', ...args], {
@@ -31,18 +31,23 @@ export async function cloneRepo(
 			env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_LFS_SKIP_SMUDGE: '1' }
 		});
 
-	if (opts.sha) {
-		await git(['init', '-q', dir]);
-		await git(['remote', 'add', 'origin', repoUrl], dir);
-		await git(['fetch', '-q', '--depth', '1', 'origin', opts.sha], dir);
-		await git(['checkout', '-q', '--detach', 'FETCH_HEAD'], dir);
-	} else {
-		await git(['clone', '-q', '--depth', '1', '--no-tags', '--', repoUrl, dir]);
+	try {
+		if (opts.sha) {
+			await git(['init', '-q', dir]);
+			await git(['remote', 'add', 'origin', repoUrl], dir);
+			await git(['fetch', '-q', '--depth', '1', 'origin', opts.sha], dir);
+			await git(['checkout', '-q', '--detach', 'FETCH_HEAD'], dir);
+		} else {
+			await git(['clone', '-q', '--depth', '1', '--no-tags', '--', repoUrl, dir]);
+		}
+		const { stdout } = await git(['rev-parse', 'HEAD'], dir);
+		return {
+			dir,
+			sha: stdout.trim(),
+			cleanup: () => rm(base, { recursive: true, force: true })
+		};
+	} catch (err) {
+		if (!opts.baseDir) await rm(base, { recursive: true, force: true });
+		throw err;
 	}
-	const { stdout } = await git(['rev-parse', 'HEAD'], dir);
-	return {
-		dir,
-		sha: stdout.trim(),
-		cleanup: () => rm(base, { recursive: true, force: true })
-	};
 }

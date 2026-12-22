@@ -43,10 +43,37 @@ export class GithubClient {
 	}
 
 	#get(path: string): Promise<Response> {
-		return this.#request(path);
+		return this.#request('GET', path);
 	}
 
-	async #request(path: string, body?: unknown): Promise<Response> {
+	/** Send an authenticated GitHub API request with retries, timeouts, and rate-limit errors. */
+	async request(method: string, path: string, body?: unknown): Promise<Response> {
+		return this.#request(method, path, body);
+	}
+
+	async getJson<T>(path: string): Promise<T> {
+		const res = await this.#request('GET', path);
+		if (!res.ok) throw new Error(`GitHub GET ${path}: ${res.status} ${await res.text()}`);
+		return (await res.json()) as T;
+	}
+
+	async mutate<T = undefined>(method: string, path: string, body?: unknown): Promise<T> {
+		const res = await this.#request(method, path, body);
+		if (!res.ok) throw new Error(`GitHub ${method} ${path}: ${res.status} ${await res.text()}`);
+		return (res.status === 204 ? undefined : await res.json()) as T;
+	}
+
+	async paginate<T>(path: string): Promise<T[]> {
+		const out: T[] = [];
+		for (let page = 1; ; page++) {
+			const sep = path.includes('?') ? '&' : '?';
+			const batch = await this.getJson<T[]>(`${path}${sep}per_page=100&page=${page}`);
+			out.push(...batch);
+			if (batch.length < 100) return out;
+		}
+	}
+
+	async #request(method: string, path: string, body?: unknown): Promise<Response> {
 		const headers: Record<string, string> = {
 			accept: 'application/vnd.github+json',
 			'user-agent': this.#ua,
@@ -55,9 +82,9 @@ export class GithubClient {
 		if (this.#token) headers.authorization = `Bearer ${this.#token}`;
 		const init: RequestInit =
 			body === undefined
-				? { headers }
+				? { method, headers }
 				: {
-						method: 'POST',
+						method,
 						headers: { ...headers, 'content-type': 'application/json' },
 						body: JSON.stringify(body)
 					};
@@ -66,7 +93,10 @@ export class GithubClient {
 		for (let attempt = 0; attempt < 3; attempt++) {
 			if (attempt) await new Promise((r) => setTimeout(r, 500 * 2 ** attempt));
 			try {
-				res = await this.#fetch(`https://api.github.com${path}`, init);
+				res = await this.#fetch(`https://api.github.com${path}`, {
+					...init,
+					signal: AbortSignal.timeout(30_000)
+				});
 				if (res.status < 500) break; // retry only on 5xx
 				lastErr = new Error(`GitHub ${res.status}`);
 			} catch (e) {
@@ -150,18 +180,28 @@ export class GithubClient {
 	async repos(canonicalUrls: string[]): Promise<Map<string, RepoSnapshot | Error>> {
 		const out = new Map<string, RepoSnapshot | Error>();
 		const urls = [...new Set(canonicalUrls)];
+		const chunks: string[][] = [];
 		for (let i = 0; i < urls.length; i += REPOS_PER_QUERY) {
-			const chunk = urls.slice(i, i + REPOS_PER_QUERY);
-			if (!this.#token) {
-				for (const url of chunk) out.set(url, await this.#restSnapshot(url).catch(toError));
-				continue;
-			}
-			try {
-				for (const [url, snap] of await this.#graphqlSnapshots(chunk)) out.set(url, snap);
-			} catch (e) {
-				for (const url of chunk) out.set(url, toError(e));
-			}
+			chunks.push(urls.slice(i, i + REPOS_PER_QUERY));
 		}
+		if (!this.#token) {
+			for (const chunk of chunks) {
+				for (const url of chunk) out.set(url, await this.#restSnapshot(url).catch(toError));
+			}
+			return out;
+		}
+		let next = 0;
+		const worker = async () => {
+			while (next < chunks.length) {
+				const chunk = chunks[next++]!;
+				try {
+					for (const [url, snap] of await this.#graphqlSnapshots(chunk)) out.set(url, snap);
+				} catch (e) {
+					for (const url of chunk) out.set(url, toError(e));
+				}
+			}
+		};
+		await Promise.all(Array.from({ length: Math.min(GRAPHQL_CONCURRENCY, chunks.length) }, worker));
 		return out;
 	}
 
@@ -183,7 +223,7 @@ export class GithubClient {
 			fields.push(`r${i}: repository(owner: $o${i}, name: $n${i}) { ...Repo }`);
 		});
 		const query = `query(${params.join(', ')}) { ${fields.join(' ')} }\n${REPO_FRAGMENT}`;
-		const res = await this.#request('/graphql', { query, variables });
+		const res = await this.#request('POST', '/graphql', { query, variables });
 		if (!res.ok) throw new Error(`GitHub GraphQL ${res.status}`);
 		const j = (await res.json()) as {
 			data?: Record<string, GraphqlRepo | null> | null;
@@ -275,6 +315,8 @@ export class GithubClient {
 
 /** Repos per GraphQL request; each costs GitHub about one rate-limit point. */
 const REPOS_PER_QUERY = 50;
+/** Bounded GraphQL batch concurrency to stay well under secondary rate limits. */
+const GRAPHQL_CONCURRENCY = 3;
 
 const REPO_FRAGMENT = `fragment Repo on Repository {
 	databaseId url name owner { login } description isPrivate isArchived isFork
