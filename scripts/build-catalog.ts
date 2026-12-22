@@ -16,10 +16,11 @@
  * cannot empty the catalog.
  */
 import { createHash } from 'node:crypto';
-import { cp, mkdir, rm, writeFile, access } from 'node:fs/promises';
+import { cp, mkdir, readdir, rm, writeFile, access } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
 	Catalog,
+	CatalogManifest,
 	CatalogMin,
 	CatalogTheme,
 	CATALOG_SCHEMA_VERSION,
@@ -176,17 +177,22 @@ async function buildOne(entry: RegistryEntry): Promise<Outcome> {
 	// The build could not look at the repo, so this says nothing about the theme: keep what was
 	// last published rather than let a GitHub outage empty the catalog.
 	// An entry cached before a schema change no longer parses; it is skipped, not published.
-	const unreachable = (reason: string): Outcome => {
+	const unreachable = async (reason: string): Promise<Outcome> => {
 		log(`  ${slug}: ${reason}`);
 		const lastGood = CatalogTheme.safeParse(cached?.lastGood);
-		return lastGood.success
-			? { slug, status: 'last-good', theme: lastGood.data, errors: [reason] }
-			: { slug, status: 'excluded', reason: 'unreachable', errors: [reason] };
+		if (!lastGood.success) {
+			return { slug, status: 'excluded', reason: 'unreachable', errors: [reason] };
+		}
+		const previewDir = join(PREVIEW_CACHE, slug, lastGood.data.commit);
+		if (await exists(previewDir)) {
+			await cp(previewDir, join(OUT, 'previews', slug, lastGood.data.commit), { recursive: true });
+		}
+		return { slug, status: 'last-good', theme: lastGood.data, errors: [reason] };
 	};
 
 	const snapshot = snapshots.get(entry.repo);
 	if (!snapshot || snapshot instanceof Error)
-		return unreachable(`GitHub error: ${snapshot?.message ?? 'no metadata'}`);
+		return await unreachable(`GitHub error: ${snapshot?.message ?? 'no metadata'}`);
 	const { meta } = snapshot;
 
 	if (meta.missing) {
@@ -201,39 +207,44 @@ async function buildOne(entry: RegistryEntry): Promise<Outcome> {
 	// Validate exactly what `omarchy theme install` clones: HEAD of the default branch.
 	// (Tags are ignored on purpose — they are rarely maintained and would pin stale previews.)
 	const sha = snapshot.headSha;
-	if (!sha) return unreachable('could not resolve HEAD');
+	if (!sha) return await unreachable('could not resolve HEAD');
 
 	let record: CacheRecord;
 	const takenSlugs = allSlugs.filter((s) => s !== slug);
-	// Same commit and same validation code: the cached report still holds.
+	const repoMeta = repoFindings(meta, entry.repo_id ?? null);
+	const hasReusablePreview = Boolean(
+		cached?.preview && (await exists(join(PREVIEW_CACHE, slug, sha, '1200.webp')))
+	);
+	const isCachedFailure = Boolean(
+		cached && !cached.preview && (cached.report.errors.length > 0 || !cached.report.facts.preview_path)
+	);
+	// Same commit and same validation code: the cached report still holds (including failed/no-preview repos).
 	if (
 		cached &&
 		cached.sha === sha &&
 		cached.validator === VALIDATOR &&
-		cached.preview &&
-		(await exists(join(PREVIEW_CACHE, slug, sha, '1200.webp')))
+		(hasReusablePreview || isCachedFailure)
 	) {
 		record = cached;
 		// re-run the repo-level checks that depend on live metadata without re-cloning
-		const repo = repoFindings(meta, entry.repo_id ?? null);
 		record.report.errors = [
 			...record.report.errors.filter((e) => !REPO_META_CODES.has(e.code)),
-			...repo.errors
+			...repoMeta.errors
 		];
 		record.report.warnings = [
 			...record.report.warnings.filter((w) => !REPO_META_CODES.has(w.code)),
-			...repo.warnings
+			...repoMeta.warnings
 		];
 		record.report.ok = record.report.errors.length === 0;
 	} else if (noClone) {
-		return unreachable('--no-clone');
-	} else if (repoFindings(meta, entry.repo_id ?? null).errors.length) {
+		return await unreachable('--no-clone');
+	} else if (repoMeta.errors.length) {
 		// Private, too large or replaced: GitHub's metadata already says so, no need to clone it.
 		if (cached?.lastGood) {
 			delete cached.lastGood;
 			await writeJson(cachePath, cached);
 		}
-		const errors = repoFindings(meta, entry.repo_id ?? null).errors.map(findingLine);
+		const errors = repoMeta.errors.map(findingLine);
 		return { slug, status: 'excluded', reason: 'validation', errors };
 	} else {
 		log(`  clone ${slug} @ ${sha.slice(0, 7)}`);
@@ -241,7 +252,7 @@ async function buildOne(entry: RegistryEntry): Promise<Outcome> {
 		try {
 			co = await cloneRepo(meta.htmlUrl, { sha });
 		} catch (e) {
-			return unreachable(`clone failed: ${(e as Error).message}`);
+			return await unreachable(`clone failed: ${(e as Error).message}`);
 		}
 		try {
 			const report = await validateTheme({
@@ -306,6 +317,18 @@ async function buildOne(entry: RegistryEntry): Promise<Outcome> {
 	}
 
 	const urls = await previewUrls(slug, sha);
+	const findings: Finding[] = [
+		...report.warnings.filter((w) => !w.code.startsWith('REPO_') && w.code !== 'PREVIEW_IS_WALLPAPER'),
+		...(wallpaperPreview
+			? [
+					{
+						code: 'PREVIEW_IS_WALLPAPER',
+						message: PREVIEW_REQUIRED_MESSAGE,
+						...(f.preview_path ? { path: f.preview_path } : {})
+					}
+				]
+			: [])
+	];
 	const theme = CatalogTheme.parse({
 		slug,
 		name: entry.name,
@@ -334,12 +357,9 @@ async function buildOne(entry: RegistryEntry): Promise<Outcome> {
 		featured: featured.has(slug),
 		// Repository hygiene (topic, license, name, archived…) is for the artist's submission report.
 		// A marketplace install only checks out theme files, so it says nothing to someone installing.
-		warnings: [
-			...report.warnings
-				.filter((w) => !w.code.startsWith('REPO_') && w.code !== 'PREVIEW_IS_WALLPAPER')
-				.map((w) => w.code),
-			...(wallpaperPreview ? ['PREVIEW_IS_WALLPAPER'] : [])
-		],
+		warnings: findings.map((w) => w.code),
+		findings,
+		archived: meta.isArchived,
 		install: `omarchy theme install ${slug}`
 	} satisfies CatalogThemeT);
 
@@ -382,6 +402,8 @@ const catalog = Catalog.parse({
 const min = CatalogMin.parse({
 	schema_version: CATALOG_SCHEMA_VERSION,
 	generated_at: now,
+	omarchy_min: OMARCHY_MIN_VERSION,
+	collections: catalog.collections,
 	themes: themes.map((t): CatalogMinTheme => ({
 		slug: t.slug,
 		name: t.name,
@@ -394,18 +416,66 @@ const min = CatalogMin.parse({
 		install: t.install,
 		thumb: t.preview.thumb,
 		accent: t.colors.accent!,
-		background: t.colors.background!
+		background: t.colors.background!,
+		...(t.colors.foreground ? { foreground: t.colors.foreground } : {}),
+		stars: t.stars,
+		added_at: t.added_at,
+		tags: t.tags,
+		has_video: t.backgrounds.has_video
 	}))
 });
 
 const catalogJson = JSON.stringify(catalog);
+const catalogSha = createHash('sha256').update(catalogJson).digest('hex');
+const minJson = JSON.stringify(min);
+const minSha = createHash('sha256').update(minJson).digest('hex');
+const manifest = CatalogManifest.parse({
+	schema_version: CATALOG_SCHEMA_VERSION,
+	generated_at: now,
+	omarchy_min: OMARCHY_MIN_VERSION,
+	theme_count: themes.length,
+	files: {
+		catalog: { path: 'catalog.json', sha256: catalogSha },
+		catalog_min: { path: 'catalog.min.json', sha256: minSha }
+	}
+});
 await writeFile(join(OUT, 'catalog.json'), catalogJson);
-await writeFile(
-	join(OUT, 'catalog.json.sha256'),
-	createHash('sha256').update(catalogJson).digest('hex') + '\n'
-);
-await writeFile(join(OUT, 'catalog.min.json'), JSON.stringify(min));
-for (const t of themes) await writeJson(join(OUT, 'themes', `${t.slug}.json`), t, false);
+await writeFile(join(OUT, 'catalog.json.sha256'), catalogSha + '\n');
+await writeFile(join(OUT, 'catalog.min.json'), minJson);
+await writeFile(join(OUT, 'catalog.min.json.sha256'), minSha + '\n');
+await writeFile(join(OUT, 'manifest.json'), JSON.stringify(manifest));
+await mapLimit(themes, 16, (t) => writeFile(join(OUT, 'themes', `${t.slug}.json`), JSON.stringify(t)));
+
+// Prune stale .work/cache and .work/previews entries on full builds.
+if (!only) {
+	const liveRegistry = new Set(allSlugs);
+	const keepPreviewShas = new Map<string, Set<string>>();
+	for (const file of await readdir(CACHE_DIR)) {
+		if (!file.endsWith('.json')) continue;
+		const slug = file.slice(0, -5);
+		const p = join(CACHE_DIR, file);
+		if (!liveRegistry.has(slug)) {
+			await rm(p, { force: true });
+			continue;
+		}
+		const rec = await readJsonOr<CacheRecord | null>(p, null);
+		const shas = new Set<string>();
+		if (rec?.sha) shas.add(rec.sha);
+		if (rec?.lastGood?.commit) shas.add(rec.lastGood.commit);
+		keepPreviewShas.set(slug, shas);
+	}
+	for (const slug of await readdir(PREVIEW_CACHE)) {
+		const slugDir = join(PREVIEW_CACHE, slug);
+		const keep = keepPreviewShas.get(slug);
+		if (!liveRegistry.has(slug) || !keep) {
+			await rm(slugDir, { recursive: true, force: true });
+			continue;
+		}
+		for (const sha of await readdir(slugDir)) {
+			if (!keep.has(sha)) await rm(join(slugDir, sha), { recursive: true, force: true });
+		}
+	}
+}
 
 const report = {
 	generated_at: now,

@@ -21,12 +21,18 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import { join, relative, extname } from 'node:path';
 import {
 	DeleteObjectsCommand,
-	HeadObjectCommand,
 	ListObjectsV2Command,
 	PutObjectCommand,
 	S3Client
 } from '@aws-sdk/client-s3';
 import { DIST_DIR, log, mapLimit, readJsonOr } from './lib.ts';
+import {
+	normalizeEtag,
+	selectStaleKeys,
+	shouldUpload,
+	themeSlugFromKey,
+	type ExistingObject
+} from './upload-helpers.ts';
 
 const dryRun = process.argv.includes('--dry-run');
 const force = process.argv.includes('--force');
@@ -77,28 +83,41 @@ const keyOf = (abs: string) => relative(DIST_DIR, abs).split('\\').join('/');
 // ── what is live now ─────────────────────────────────────────────────────
 const built = new Set(files.map(keyOf));
 const live = new Set(
-	[...built].flatMap((k) => (/^v1\/themes\/[^/]+\.json$/.test(k) ? [k.slice(10, -5)] : []))
+	[...built].flatMap((k) => {
+		const slug = themeSlugFromKey(k);
+		return slug ? [slug] : [];
+	})
 );
 
-const existing: string[] = [];
+const existingObjects: ExistingObject[] = [];
+const existingEtags = new Map<string, string>();
 if (client) {
 	let token: string | undefined;
 	do {
 		const page = await client.send(
 			new ListObjectsV2Command({ Bucket: bucket, Prefix: 'v1/', ContinuationToken: token })
 		);
-		for (const o of page.Contents ?? []) if (o.Key) existing.push(o.Key);
+		for (const o of page.Contents ?? []) {
+			if (!o.Key) continue;
+			const etag = normalizeEtag(o.ETag);
+			if (etag) existingEtags.set(o.Key, etag);
+			existingObjects.push({
+				key: o.Key,
+				...(etag ? { etag } : {}),
+				...(o.LastModified ? { lastModified: o.LastModified } : {})
+			});
+		}
 		token = page.NextContinuationToken;
 	} while (token);
 
-	const listedBefore = existing.filter((k) => /^v1\/themes\/[^/]+\.json$/.test(k)).length;
+	const listedBefore = existingObjects.filter((o) => themeSlugFromKey(o.key) !== null).length;
 	// Themes left out only for their preview are a dated rule taking effect (PREVIEW_REQUIRED_FROM),
 	// which can take many off at once; they are not the accident this guards against.
 	// Only those live until now count: one left out by an earlier build is not lost by this one.
 	const report = await readJsonOr<{
 		problems?: { slug: string; status: string; errors?: string[] }[];
 	}>(join(DIST_DIR, 'report.json'), {});
-	const liveBefore = new Set(existing);
+	const liveBefore = new Set(existingObjects.map((o) => o.key));
 	const forPreview = (report.problems ?? []).filter(
 		(p) =>
 			p.status === 'excluded' &&
@@ -118,10 +137,16 @@ if (client) {
 }
 
 // In phases, each finished before the next starts: previews, so no JSON references a missing
-// image; the per-theme files; the catalogs; and the catalog's hash last, so it never describes a
+// image; the per-theme files; the catalogs; and manifest/hashes last, so they never describe a
 // catalog that is not up yet.
 const phase = (k: string) =>
-	k.endsWith('.sha256') ? 3 : k.startsWith('v1/catalog') ? 2 : k.endsWith('.json') ? 1 : 0;
+	k.endsWith('.sha256') || k === 'v1/manifest.json'
+		? 3
+		: k.startsWith('v1/catalog')
+			? 2
+			: k.endsWith('.json')
+				? 1
+				: 0;
 
 let uploaded = 0;
 let skipped = 0;
@@ -131,24 +156,28 @@ for (const p of [0, 1, 2, 3]) {
 		8,
 		async (abs) => {
 			const key = keyOf(abs);
-			const body = await readFile(abs);
-			const md5 = createHash('md5').update(body).digest('hex');
 			const immutable = key.includes('/previews/');
+			// Immutable content-addressed previews skip disk read, MD5 hashing, and HeadObject when present.
+			if (!dryRun && immutable && !shouldUpload(key, existingEtags)) {
+				skipped++;
+				return;
+			}
 			const cacheControl = immutable
 				? 'public, max-age=31536000, immutable'
 				: 'public, max-age=300, stale-while-revalidate=3600';
 			if (dryRun) {
+				if (client && immutable && !shouldUpload(key, existingEtags)) {
+					skipped++;
+					return;
+				}
 				const { size } = await stat(abs);
 				log(`would upload ${key} (${size} B, ${cacheControl})`);
 			} else {
-				try {
-					const head = await client!.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
-					if (head.ETag?.replaceAll('"', '') === md5) {
-						skipped++;
-						return;
-					}
-				} catch {
-					/* not found → upload */
+				const body = await readFile(abs);
+				const md5 = createHash('md5').update(body).digest('hex');
+				if (!shouldUpload(key, existingEtags, md5)) {
+					skipped++;
+					return;
 				}
 				await client!.send(
 					new PutObjectCommand({
@@ -172,11 +201,7 @@ if (!client) {
 	process.exit(0);
 }
 
-const stale = existing.filter((key) => {
-	if (built.has(key)) return false;
-	const preview = /^v1\/previews\/([^/]+)\//.exec(key);
-	return !(preview && live.has(preview[1]!));
-});
+const stale = selectStaleKeys(existingObjects, built, live);
 
 if (dryRun) {
 	for (const key of stale) log(`would delete ${key}`);
