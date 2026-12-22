@@ -101,13 +101,13 @@ export function ignoredOnInstall(tree: TreeInfo): string[] {
  * Omarchy's `bin/omarchy-theme-files`. Informational — Omarchy's sparse checkout is what enforces
  * it. Symlinks are never listed. Sorted, relative to the theme root.
  */
-export function installedFiles(tree: TreeInfo): string[] {
+export function installedFiles(tree: TreeInfo, precomputedBg?: BackgroundInfo): string[] {
 	const wanted = new Set<string>([
 		...INSTALLED_THEME_FILES,
 		...SWITCHER_PREVIEW_FILES,
 		...INSTALLED_NOTICE_FILES
 	]);
-	const bg = inspectBackgrounds(tree);
+	const bg = precomputedBg ?? inspectBackgrounds(tree);
 	const backgrounds = new Set([...bg.usable, ...bg.companions, ...bg.orphans].map((f) => f.path));
 	return tree.files
 		.filter((f) => {
