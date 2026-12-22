@@ -39,14 +39,16 @@ export function shouldUpload(
 
 /**
  * Choose R2 keys under `v1/` to delete after an upload.
- * Keeps every key in `built`, and for live themes retains at most 1 previous preview SHA
- * (most recent by `lastModified`) so change-digest "before" thumbnails remain valid without
- * growing R2 monotonically forever.
+ * Keeps every key in `built`, and for live themes preserves the preview SHA referenced by the
+ * previously published catalog (`protectedCommits`, so A -> B -> A -> C keeps A as the "before"
+ * image even though B was uploaded more recently). When no protected commit is given for a theme,
+ * falls back to keeping at most 1 most-recent prior preview SHA by `lastModified`.
  */
 export function selectStaleKeys(
 	existing: ExistingObject[],
 	built: ReadonlySet<string>,
-	live: ReadonlySet<string>
+	live: ReadonlySet<string>,
+	protectedCommits: ReadonlyMap<string, string> = new Map()
 ): string[] {
 	const priorPreviewShas = new Map<string, Map<string, number>>();
 	for (const obj of existing) {
@@ -64,6 +66,11 @@ export function selectStaleKeys(
 
 	const keepPriorSha = new Map<string, string>();
 	for (const [slug, shas] of priorPreviewShas) {
+		const protectedSha = protectedCommits.get(slug);
+		if (protectedSha && shas.has(protectedSha)) {
+			keepPriorSha.set(slug, protectedSha);
+			continue;
+		}
 		let bestSha = '';
 		let bestTs = -1;
 		for (const [sha, ts] of shas) {

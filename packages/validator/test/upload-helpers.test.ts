@@ -43,4 +43,20 @@ describe('upload helpers', () => {
 			'v1/themes/gone.json'
 		]);
 	});
+
+	it('protects the previous catalog commit even when another SHA has a newer lastModified', () => {
+		// Reverted history A -> B -> A -> C: A is the digest "before" image, though B was uploaded later.
+		const built = new Set(['v1/themes/nord.json', 'v1/previews/nord/shaC/480.webp']);
+		const live = new Set(['nord']);
+		const existing = [
+			{ key: 'v1/themes/nord.json' },
+			{ key: 'v1/previews/nord/shaC/480.webp', lastModified: new Date('2026-12-22') },
+			{ key: 'v1/previews/nord/shaB/480.webp', lastModified: new Date('2026-12-15') },
+			{ key: 'v1/previews/nord/shaA/480.webp', lastModified: new Date('2026-11-01') }
+		];
+		const protectedCommits = new Map([['nord', 'shaA']]);
+		expect(selectStaleKeys(existing, built, live, protectedCommits)).toEqual([
+			'v1/previews/nord/shaB/480.webp'
+		]);
+	});
 });

@@ -166,8 +166,8 @@ jobs:
     needs: validate
     if: always() && (needs.validate.result == 'success' || needs.validate.result == 'failure')
     concurrency:
-      group: submission-${{ needs.validate.outputs.issue || github.event.issue.number }}
-      cancel-in-progress: true
+      group: publish-${{ needs.validate.outputs.issue || github.event.issue.number }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

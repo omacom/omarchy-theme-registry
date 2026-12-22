@@ -91,6 +91,7 @@ const live = new Set(
 
 const existingObjects: ExistingObject[] = [];
 const existingEtags = new Map<string, string>();
+let protectedCommits = new Map<string, string>();
 if (client) {
 	let token: string | undefined;
 	do {
@@ -116,7 +117,9 @@ if (client) {
 	// Only those live until now count: one left out by an earlier build is not lost by this one.
 	const report = await readJsonOr<{
 		problems?: { slug: string; status: string; errors?: string[] }[];
+		previous_commits?: Record<string, string>;
 	}>(join(DIST_DIR, 'report.json'), {});
+	protectedCommits = new Map(Object.entries(report.previous_commits ?? {}));
 	const liveBefore = new Set(existingObjects.map((o) => o.key));
 	const forPreview = (report.problems ?? []).filter(
 		(p) =>
@@ -201,7 +204,7 @@ if (!client) {
 	process.exit(0);
 }
 
-const stale = selectStaleKeys(existingObjects, built, live);
+const stale = selectStaleKeys(existingObjects, built, live, protectedCommits);
 
 if (dryRun) {
 	for (const key of stale) log(`would delete ${key}`);

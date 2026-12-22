@@ -88,9 +88,12 @@ export class GithubClient {
 						headers: { ...headers, 'content-type': 'application/json' },
 						body: JSON.stringify(body)
 					};
+		// Only retry idempotent methods and GraphQL reads; never retry mutating POSTs (e.g. creating issues/comments).
+		const retryable = method !== 'POST' || path === '/graphql';
+		const maxAttempts = retryable ? 3 : 1;
 		let res: Response | null = null;
 		let lastErr: unknown = null;
-		for (let attempt = 0; attempt < 3; attempt++) {
+		for (let attempt = 0; attempt < maxAttempts; attempt++) {
 			if (attempt) await new Promise((r) => setTimeout(r, 500 * 2 ** attempt));
 			try {
 				res = await this.#fetch(`https://api.github.com${path}`, {
@@ -100,7 +103,7 @@ export class GithubClient {
 				if (res.status < 500) break; // retry only on 5xx
 				lastErr = new Error(`GitHub ${res.status}`);
 			} catch (e) {
-				lastErr = e; // network error → retry
+				lastErr = e; // network error → retry (only when retryable)
 			}
 		}
 		if (!res || res.status >= 500) throw lastErr ?? new Error('GitHub request failed');
