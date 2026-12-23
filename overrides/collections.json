@@ -4,7 +4,7 @@
 		"title": "Featured",
 		"description": "The curators' current favorites.",
 		"home": true,
-		"themes": ["city-783", "crimson-gold", "harbordark"]
+		"themes": ["lumon-oldjobobo", "city-783", "crimson-gold", "harbordark", "forest-night"]
 	},
 	{
 		"slug": "winter",
@@ -39,6 +39,14 @@
 		"slug": "less-is-more",
 		"title": "Less is more",
 		"description": "Quiet, minimal and monochrome desktops that stay out of the way.",
-		"themes": ["felix", "hinterlands", "oxocarbon", "midnight", "vesper", "black-sand"]
+		"themes": [
+			"black_arch",
+			"felix",
+			"hinterlands",
+			"oxocarbon",
+			"midnight",
+			"vesper",
+			"black-sand"
+		]
 	}
 ]
