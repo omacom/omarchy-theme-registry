@@ -297,13 +297,53 @@ function findingList(findings: Finding[]): string[] {
 	return lines;
 }
 
+const PREVIEW_GUIDE = 'https://themes.omarchy.org/guide#the-preview-screenshot';
+
+/**
+ * The comment for a preview a maintainer sent back: what is wrong, in their words, and what to do
+ * next. Nothing else: the theme passed validation before, so the issue already has its full report.
+ */
+function rejectionComment(
+	title: string,
+	repo: string,
+	previewPath: string,
+	note: string | null,
+	otherErrors: Finding[]
+): string[] {
+	// `rejectionNote` drops the final period. A leading `#`, `-` or `1.` would start a heading or a list.
+	const reason = note
+		? message(/[!?…]$/.test(note) ? note : `${note}.`)
+				.replace(/^[#+*-]/, '\\$&')
+				.replace(/^(\d+)([.)])/, '$1\\$2')
+		: 'This preview does not show the theme in use.';
+	return [
+		`## ❌ ${title} needs a new preview`,
+		'',
+		reason,
+		'',
+		...(otherErrors.length ? ['### Also fix', '', ...findingList(otherErrors), ''] : []),
+		'### What to do',
+		'',
+		`1. Take a screenshot of your whole Omarchy screen with the theme applied and a few apps open ([see an example](${PREVIEW_GUIDE})).`,
+		`2. Save it as ${code(previewPath)} in [your repository](${repo}) and push.`,
+		'3. Comment `/recheck` on this issue. No need to open a new one.'
+	];
+}
+
 export function submissionComment(input: SubmissionCommentInput): string {
 	const { report } = input;
 	const title = input.name ? text(input.name) : 'This submission';
-	const rejected =
-		report?.errors.some((e) => e.code === 'PREVIEW_REJECTED') && report.facts.preview_blob;
+	const errors = [...input.errors, ...(report?.errors ?? [])];
+	const { preview_blob: blob, preview_path: previewPath } = report?.facts ?? {};
+	if (input.repo && blob && previewPath && errors.some((e) => e.code === 'PREVIEW_REJECTED')) {
+		const note = rejectionNote(input.rejectionReason);
+		const others = errors.filter((e) => e.code !== 'PREVIEW_REJECTED');
+		return [
+			rejectionMarker(blob, note),
+			...rejectionComment(title, input.repo, previewPath, note, others)
+		].join('\n');
+	}
 	const lines: string[] = [
-		...(rejected ? [rejectionMarker(rejected, rejectionNote(input.rejectionReason))] : []),
 		input.ok ? `## ✅ ${title} passed validation` : `## ❌ ${title} needs changes`,
 		''
 	];
@@ -315,7 +355,6 @@ export function submissionComment(input: SubmissionCommentInput): string {
 		lines.push(`${code(input.slug)} · [${owner}/${name}](${input.repo})${at}`, '');
 	}
 
-	const errors = [...input.errors, ...(report?.errors ?? [])];
 	if (input.ok) {
 		lines.push(
 			input.ownerVerified

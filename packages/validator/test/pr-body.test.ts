@@ -276,7 +276,11 @@ describe('submissionComment', () => {
 describe('rejected previews', () => {
 	const A = 'a'.repeat(40);
 	const B = 'c'.repeat(40);
-	const rejectedReport = (blob: string, rejectionReason: string | null = null) =>
+	const rejectedReport = (
+		blob: string,
+		rejectionReason: string | null = null,
+		others: ValidationReport['errors'] = []
+	) =>
 		submissionComment({
 			rejectionReason,
 			ok: false,
@@ -290,7 +294,8 @@ describe('rejected previews', () => {
 			report: report({
 				ok: false,
 				errors: [
-					{ code: 'PREVIEW_REJECTED', message: 'A maintainer looked at it.', path: 'preview.png' }
+					{ code: 'PREVIEW_REJECTED', message: 'A maintainer looked at it.', path: 'preview.png' },
+					...others
 				],
 				facts: { ...report().facts, preview_blob: blob }
 			}),
@@ -300,10 +305,35 @@ describe('rejected previews', () => {
 
 	it('marks the report of a rejection with the file that was rejected', () => {
 		const body = rejectedReport(A);
-		expect(body.startsWith(`<!-- preview-rejected blob=${A} -->\n## ❌ Dune needs changes`)).toBe(
-			true
+		expect(
+			body.startsWith(`<!-- preview-rejected blob=${A} -->\n## ❌ Dune needs a new preview`)
+		).toBe(true);
+	});
+
+	it('gives the reason and the steps to fix it, and nothing else', () => {
+		const body = rejectedReport(A, 'The top bar is missing.');
+		expect(body.split('\n').slice(1).join('\n')).toBe(
+			[
+				'## ❌ Dune needs a new preview',
+				'',
+				'The top bar is missing.',
+				'',
+				'### What to do',
+				'',
+				'1. Take a screenshot of your whole Omarchy screen with the theme applied and a few apps open ([see an example](https://themes.omarchy.org/guide#the-preview-screenshot)).',
+				'2. Save it as `preview.png` in [your repository](https://github.com/artist/omarchy-dune-theme) and push.',
+				'3. Comment `/recheck` on this issue. No need to open a new one.'
+			].join('\n')
 		);
-		expect(body).toContain('- **PREVIEW_REJECTED** `preview.png` — A maintainer looked at it.');
+		expect(rejectedReport(A)).toContain('\n\nThis preview does not show the theme in use.\n');
+	});
+
+	it('keeps the reason one plain paragraph, and lists other problems before the steps', () => {
+		expect(rejectedReport(A, '# <b>no</b>\n\nbar?')).toContain('\n\n\\# \\<b\\>no\\</b\\> bar?\n');
+		expect(rejectedReport(A, '1. no bar')).toContain('\n\n1\\. no bar.\n');
+		const body = rejectedReport(A, 'no bar', [{ code: 'NO_COLORS', message: 'Add colors.toml.' }]);
+		expect(body).toContain('### Also fix\n\n- **NO_COLORS** — Add colors.toml.\n\n### What to do');
+		expect(body).not.toContain('PREVIEW_REJECTED');
 	});
 
 	it('reads every rejected file back from the reports on the issue', () => {
