@@ -647,22 +647,21 @@ describe('repoFindings', () => {
 					})
 				).errors.find((f) => f.code === 'PREVIEW_REJECTED')!.message;
 			const plain = await message({ rejectedPreview: true });
-			expect(plain).toContain(
+			expect(plain).toBe(
 				'A maintainer looked at preview.png and it does not show the theme in use.'
 			);
-			expect(plain).toContain('not a wallpaper with a single small window over it');
 			const noted = await message({
 				rejectedPreview: true,
 				rejectionReason: '  only one small\n window is open. '
 			});
-			expect(noted).toContain('sent it back: "only one small window is open". A preview should be');
+			expect(noted).toContain('sent it back: "only one small window is open".');
 			// the note left when the same file was rejected on an earlier run
 			const blob = gitBlobId(Buffer.from('night, with apps open'));
 			expect(await message({ rejectedPreview: [{ blob, reason: 'too dark to read' }] })).toContain(
 				'sent it back: "too dark to read".'
 			);
 			expect(rejectionNote('   ')).toBeNull();
-			expect(rejectionNote('x'.repeat(500))).toHaveLength(300);
+			expect(rejectionNote('x'.repeat(900))).toHaveLength(600);
 		});
 
 		it("applies the maintainers' say for a listed theme: accepted wins, flagged adds", async () => {

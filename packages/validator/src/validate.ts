@@ -99,12 +99,12 @@ export interface RejectedPreview {
 	reason: string | null;
 }
 
-/** A maintainer's note as one short line: it is quoted in a sentence, and kept in a comment marker. */
+/** A maintainer's note as one line: it is shown to the submitter, and kept in a comment marker. */
 export function rejectionNote(text: string | null | undefined): string | null {
 	const note = (text ?? '')
 		.replace(/\s+/g, ' ')
 		.trim()
-		.slice(0, 300)
+		.slice(0, 600)
 		.replace(/[.\s]+$/, '');
 	return note || null;
 }
@@ -505,7 +505,8 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 			);
 			r.error(
 				'PREVIEW_REJECTED',
-				`A maintainer looked at ${previewPath} and ${note ? `sent it back: "${note}".` : 'it does not show the theme in use.'} A preview should be a screenshot of your desktop with the theme applied and a few apps open: not a wallpaper on its own, not a wallpaper with a single small window over it, and not a poster, a collage or a palette card. Open a few apps (a terminal, an editor, the Omarchy menu), take a screenshot of the whole screen and save that as ${previewPath}.`,
+				// what to do about it is in the comment the submitter gets (`rejectionComment`)
+				`A maintainer looked at ${previewPath} and ${note ? `sent it back: "${note}".` : 'it does not show the theme in use.'}`,
 				previewPath
 			);
 		}
