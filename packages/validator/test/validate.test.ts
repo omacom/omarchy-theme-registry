@@ -323,6 +323,93 @@ cyan = "#689d6a"`,
 		expect(r.warnings.map((w) => w.code)).toContain('MODE_UNDECLARED');
 	});
 
+	const COLORS = TOKYO.replace('mode = "dark"\n', '');
+
+	it('lists a theme that is one theme.toml, with wallpapers for each mode', async () => {
+		const dir = await fixture('theme-toml', {
+			'theme.toml': `[theme]\nmode = "dark"\n[colors]${COLORS}[light.colors]\nbackground = "#e1e2e7"\n`,
+			'preview.png': 'png',
+			'backgrounds/dark/night.jpg': 'img',
+			'backgrounds/dark/intros/night.mp4': 'video',
+			'backgrounds/light/day.jpg': 'img',
+			'backgrounds/light/loops/night.mp4': 'video',
+			'backgrounds/dusk/sea.jpg': 'img'
+		});
+		const r = await validateTheme({
+			dir,
+			repoUrl: 'https://github.com/x/omarchy-one-file-theme',
+			probeImage: probe
+		});
+		expect(r.errors).toEqual([]);
+		expect(r.facts).toMatchObject({
+			mode: 'dark',
+			hue: 'blue',
+			generation: 'native',
+			palette_source: 'theme.toml',
+			palette_complete: true,
+			backgrounds: { count: 2 }
+		});
+		expect(r.facts.installed_files).toEqual([
+			'backgrounds/dark/intros/night.mp4',
+			'backgrounds/dark/night.jpg',
+			'backgrounds/light/day.jpg',
+			'backgrounds/light/loops/night.mp4',
+			'preview.png',
+			'theme.toml'
+		]);
+		const at = (code: string) => r.warnings.filter((w) => w.code === code).map((w) => w.path);
+		expect(at('THEME_TOML_ONLY')).toEqual(['theme.toml']);
+		expect(at('BACKGROUND_SKIPPED')).toEqual(['backgrounds/dusk/sea.jpg']);
+		// night.jpg is not there in light mode, so its loop never plays
+		expect(at('BACKGROUND_COMPANION_ORPHAN')).toEqual(['backgrounds/light/loops/night.mp4']);
+	});
+
+	it('judges a theme with both files by colors.toml, which older versions read', async () => {
+		const dir = await fixture('both-files', {
+			'colors.toml': TOKYO,
+			'theme.toml': '[dark.colors]\nbackground = "#000000"\n',
+			'preview.png': 'png',
+			'backgrounds/dark/night.jpg': 'img',
+			'backgrounds/dusk/sea.jpg': 'img'
+		});
+		const r = await validateTheme({
+			dir,
+			repoUrl: 'https://github.com/x/omarchy-both-files-theme',
+			probeImage: probe
+		});
+		expect(r.facts.palette_source).toBe('colors.toml');
+		expect(r.facts.colors!.background).toBe('#1a1b26');
+		expect(r.errors.map((e) => e.code)).toEqual(['BACKGROUNDS_NONE']);
+		expect(r.warnings.map((w) => w.code)).not.toContain('THEME_TOML_ONLY');
+		// newer versions do use the wallpapers in dark/
+		expect(r.warnings.filter((w) => w.code === 'BACKGROUND_SKIPPED').map((w) => w.path)).toEqual([
+			'backgrounds/dusk/sea.jpg'
+		]);
+	});
+
+	it.each([
+		['no-colors', '[theme]\nname = "Empty"\n', 'PALETTE_MISSING'],
+		['not-toml', '[colors\n', 'COLORS_PARSE'],
+		[
+			'half-light',
+			`[dark.colors]${COLORS}[light.colors]\nbackground = "#e1e2e7"\n`,
+			'PALETTE_INCOMPLETE'
+		],
+		['wrong-mode', `[dark.colors]${COLORS}`, 'BACKGROUNDS_NONE']
+	])('rejects a theme.toml that would not work: %s', async (name, toml, code) => {
+		const dir = await fixture(name, {
+			'theme.toml': toml,
+			'preview.png': 'png',
+			[name === 'wrong-mode' ? 'backgrounds/light/a.jpg' : 'backgrounds/a.jpg']: 'img'
+		});
+		const r = await validateTheme({
+			dir,
+			repoUrl: `https://github.com/x/omarchy-${name}-theme`,
+			probeImage: probe
+		});
+		expect(r.errors.map((e) => e.code)).toEqual([code]);
+	});
+
 	it('rejects a nested layout', async () => {
 		const dir = await fixture('nested', {
 			'README.md': '#',

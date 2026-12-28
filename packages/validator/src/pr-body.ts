@@ -179,7 +179,7 @@ export function submissionPrBody(input: PrBodyInput): string {
 
 	// ── for comparison ───────────────────────────────────────────────────
 	const stills = f.installed_files.filter(
-		(p) => p.startsWith('backgrounds/') && p.split('/').length === 2 && STILL.test(p)
+		(p) => /^backgrounds\/(?:(?:light|dark)\/)?[^/]+$/.test(p) && STILL.test(p)
 	);
 	if (stills.length) {
 		const shown = stills.slice(0, MAX_WALLPAPERS);

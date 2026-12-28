@@ -61,7 +61,24 @@ export const INSTALL_DENIED_FILES = [
  * `SWITCHER_PREVIEW_FILES`, `INSTALLED_NOTICE_FILES`, the wallpapers directly in `backgrounds/`
  * and their intros and loops (see `installedFiles`). Keep in sync with Omarchy.
  */
-export const INSTALLED_THEME_FILES = ['colors.toml', 'alacritty.toml', 'light.mode'] as const;
+export const INSTALLED_THEME_FILES = [
+	'colors.toml',
+	'theme.toml',
+	'alacritty.toml',
+	'light.mode'
+] as const;
+
+/**
+ * The newest Omarchy release that does not read `theme.toml` (`bin/omarchy-theme-unpack`). A theme
+ * with that and no `colors.toml` has no palette there. Shown in `THEME_TOML_ONLY`.
+ */
+export const LAST_OMARCHY_WITHOUT_THEME_TOML = '4.6.3';
+
+/**
+ * `bin/omarchy-theme-unpack` → `MODES`: the modes a `theme.toml` can have colors for, and the
+ * folders in `backgrounds/` for the wallpapers of one mode alone (`pick_backgrounds`).
+ */
+export const THEME_TOML_MODES = ['light', 'dark'] as const;
 
 /**
  * Background formats accepted directly under `backgrounds/` (depth 1). Lowercase only: the

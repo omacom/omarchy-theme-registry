@@ -11,7 +11,7 @@ body:
         merges it your theme goes on the site at the next catalog build, which runs every six
         hours. If it fails, fix the repo and comment `/recheck`.
 
-        The theme must be a public GitHub repository with `colors.toml`, `backgrounds/` and
+        The theme must be a public GitHub repository with `colors.toml` (or `theme.toml`), `backgrounds/` and
         `preview.png` at its root — see [what the validator checks](https://themes.omarchy.org/guide#what-gets-checked).
 
         The repository's description and topics show up on the theme page: set a one-line description,

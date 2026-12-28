@@ -233,7 +233,7 @@ export const ValidationReport = z.strictObject({
 		mode: Mode.nullable(),
 		hue: Hue.nullable(),
 		colors: Palette.nullable(),
-		palette_source: z.enum(['colors.toml', 'alacritty.toml']).nullable(),
+		palette_source: z.enum(['colors.toml', 'theme.toml', 'alacritty.toml']).nullable(),
 		palette_complete: z.boolean(),
 		generation: Generation.nullable(),
 		ignored_on_install: z.array(z.string()),

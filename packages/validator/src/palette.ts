@@ -7,6 +7,7 @@ import {
 	PALETTE_REQUIRED_KEYS,
 	SELECTION_PALETTE_KEYS,
 	SPLASH_PALETTE_KEYS,
+	THEME_TOML_MODES,
 	type Palette
 } from '@omarchy-themes/schema';
 
@@ -101,6 +102,81 @@ export function normalizePalette(raw: Record<string, unknown>): PaletteResult {
 	const selectionBackground = normalizeHex(extras.selection_background);
 	if (colors.selection === undefined && selectionBackground) colors.selection = selectionBackground;
 	return { colors, declaredMode, badKeys, unknownKeys, extras };
+}
+
+/** `bin/omarchy-theme-unpack` → `COLOR`: the only ways to write a color in a theme.toml. */
+const THEME_TOML_COLOR =
+	/^(?:#[0-9a-f]{6}(?:[0-9a-f]{2})?|rgb\([0-9a-f]{6}\)|rgba\([0-9a-f]{8}\))$/i;
+
+export interface ThemeTomlPalettes {
+	/** the mode the theme starts in, or null if it has no colors at all */
+	mode: Mode | null;
+	/** one palette for each mode the theme has, the one it starts in first */
+	palettes: { mode: Mode; palette: PaletteResult }[];
+}
+
+type Table = Record<string, unknown>;
+
+function table(value: unknown): Table {
+	return typeof value === 'object' && value !== null && !Array.isArray(value)
+		? (value as Table)
+		: {};
+}
+
+/**
+ * Mirrors `load` and `colors_toml` in `omarchy-theme-unpack`: `[colors]` is shared, `[light.colors]`
+ * and `[dark.colors]` go over it, and a theme has a mode when it has colors for it.
+ */
+export function palettesFromThemeToml(text: string): ThemeTomlPalettes {
+	const raw = parseToml(text) as Table;
+	const shared = table(raw.colors);
+	const own = (mode: Mode) => table(table(raw[mode]).colors);
+	const modes: Mode[] = THEME_TOML_MODES.filter((m) => Object.keys(own(m)).length > 0);
+	const declared = table(raw.theme).mode;
+	let preferred: Mode | null = declared === 'light' || declared === 'dark' ? declared : null;
+	// A shared palette is that of the mode the theme says it is in, of the one mode that has none
+	// of its own, or of the one its background shows.
+	if (Object.keys(shared).length > 0) {
+		if (!preferred) {
+			// as `mode_of` reads it, older names for the background included
+			const named = shared.background || shared.bg || shared.color0;
+			const background = /[0-9a-f]{6}/i.exec(typeof named === 'string' ? named : '')?.[0];
+			if (modes.length === 1) preferred = modes[0] === 'light' ? 'dark' : 'light';
+			else preferred = background ? modeFromBackground(`#${background}`) : 'dark';
+		}
+		if (!modes.includes(preferred)) modes.push(preferred);
+	}
+	const mode = preferred && modes.includes(preferred) ? preferred : (modes[0] ?? null);
+	return {
+		mode,
+		palettes: modes
+			.sort((a, b) => Number(b === mode) - Number(a === mode))
+			.map((m) => {
+				const colors: Table = {};
+				const unknown: string[] = [];
+				for (const [key, value] of Object.entries({ ...shared, ...own(m) })) {
+					// the mode goes in [theme]; Omarchy ignores one in here
+					if (key === 'mode' || key === 'theme_type') unknown.push(key);
+					else if (KNOWN_EXTRAS.has(key)) colors[key] = value;
+					else colors[key] = themeTomlColor(value);
+				}
+				const palette = normalizePalette(colors);
+				return {
+					mode: m,
+					palette: {
+						...palette,
+						declaredMode: m,
+						unknownKeys: [...unknown, ...palette.unknownKeys]
+					}
+				};
+			})
+	};
+}
+
+/** The color as `#rrggbb`, since the palette loses its alpha, or null if theme.toml can't have it. */
+function themeTomlColor(value: unknown): string | null {
+	if (typeof value !== 'string' || !THEME_TOML_COLOR.test(value)) return null;
+	return `#${/[0-9a-f]{6}/i.exec(value)![0]}`;
 }
 
 /**

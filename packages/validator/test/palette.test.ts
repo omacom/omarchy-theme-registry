@@ -5,6 +5,7 @@ import {
 	modeFromBackground,
 	normalizeHex,
 	paletteFromAlacritty,
+	palettesFromThemeToml,
 	parseColorsToml
 } from '../src/palette.ts';
 
@@ -155,4 +156,54 @@ describe('hueBucket', () => {
 		['#8a8a8a', 'gray'],
 		['#000000', 'gray']
 	])('%s → %s', (hex, hue) => expect(hueBucket(hex)).toBe(hue));
+});
+
+describe('palettesFromThemeToml', () => {
+	const DARK = 'background = "#1a1b26"\nred = "#f7768e"';
+	const LIGHT = 'background = "#e1e2e7"';
+
+	it.each([
+		['one palette, by its background', `[colors]\n${LIGHT}`, ['light']],
+		['one palette, by its background under an older name', '[colors]\nbg = "#e1e2e7"', ['light']],
+		['one palette, as declared', `[theme]\nmode = "dark"\n[colors]\n${LIGHT}`, ['dark']],
+		[
+			'shared colors belong to the other mode',
+			`[colors]\n${DARK}\n[light.colors]\n${LIGHT}`,
+			['dark', 'light']
+		],
+		[
+			'starts in the declared mode',
+			`[theme]\nmode = "light"\n[light.colors]\n${LIGHT}\n[dark.colors]\n${DARK}`,
+			['light', 'dark']
+		],
+		[
+			'a declared mode without colors is not one',
+			`[theme]\nmode = "light"\n[dark.colors]\n${DARK}`,
+			['dark']
+		],
+		['no colors at all', '[theme]\nname = "Empty"', []]
+	])('%s', (_, text, modes) => {
+		const p = palettesFromThemeToml(text);
+		expect(p.palettes.map((x) => x.mode)).toEqual(modes);
+		expect(p.mode).toBe(modes[0] ?? null);
+	});
+
+	it("puts a mode's colors over the shared ones", () => {
+		const p = palettesFromThemeToml(`[colors]\n${DARK}\n[light.colors]\n${LIGHT}`);
+		expect(p.palettes[0]!.palette.colors).toEqual({ background: '#1a1b26', red: '#f7768e' });
+		expect(p.palettes[1]!.palette.colors).toEqual({ background: '#e1e2e7', red: '#f7768e' });
+	});
+
+	it('takes only the ways Omarchy lets theme.toml write a color', () => {
+		const { colors, badKeys, unknownKeys } = palettesFromThemeToml(`[colors]
+mode = "light"
+background = "rgb(1A1B26)"
+foreground = "rgba(a9b1d6cc)"
+accent = "#7aa2f780"
+red = "f7768e"
+green = "#abc"`).palettes[0]!.palette;
+		expect(colors).toEqual({ background: '#1a1b26', foreground: '#a9b1d6', accent: '#7aa2f7' });
+		expect(badKeys).toEqual(['red', 'green']);
+		expect(unknownKeys).toEqual(['mode']);
+	});
 });

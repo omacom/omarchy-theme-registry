@@ -120,9 +120,9 @@ export function installedFiles(tree: TreeInfo, precomputedBg?: BackgroundInfo): 
 }
 
 export interface BackgroundInfo {
-	/** direct children of backgrounds/ that Omarchy will pick up */
+	/** direct children of backgrounds/, or of a mode's folder in it, that Omarchy will pick up */
 	usable: TreeFile[];
-	/** intro and loop videos (backgrounds/intros/, backgrounds/loops/) named after a usable still */
+	/** intro and loop videos (in intros/ and loops/ beside the stills) named after a usable still */
 	companions: TreeFile[];
 	/** intro and loop videos with no still of the same name; installed, but never played */
 	orphans: TreeFile[];
@@ -142,7 +142,13 @@ function stem(name: string): string {
 	return ext ? name.slice(0, -ext.length) : name;
 }
 
-export function inspectBackgrounds(tree: TreeInfo): BackgroundInfo {
+/**
+ * `modes` are those a `theme.toml` has colors for. Each can have wallpapers of its own in
+ * `backgrounds/light/` or `backgrounds/dark/`, with their intros and loops, next to the ones both
+ * modes share (`omarchy-theme-unpack` → `pick_backgrounds`). Without a `theme.toml` Omarchy does
+ * not look in those folders, so leave it out.
+ */
+export function inspectBackgrounds(tree: TreeInfo, modes: readonly string[] = []): BackgroundInfo {
 	const img = new Set<string>(BACKGROUND_IMAGE_EXTENSIONS);
 	const vid = new Set<string>(BACKGROUND_VIDEO_EXTENSIONS);
 	const stillExt = new Set<string>(BACKGROUND_COMPANION_STILL_EXTENSIONS);
@@ -157,6 +163,7 @@ export function inspectBackgrounds(tree: TreeInfo): BackgroundInfo {
 		// case-sensitive, like the sparse-checkout patterns that decide what an install gets
 		const ext = extname(rest).slice(1);
 		const parts = rest.split('/');
+		if (modes.includes(parts[0]!)) parts.shift();
 		if (parts.length === 2 && companionDirs.has(parts[0]!) && vid.has(ext)) {
 			videos.push(f);
 			continue;
@@ -170,11 +177,16 @@ export function inspectBackgrounds(tree: TreeInfo): BackgroundInfo {
 	}
 	// Omarchy looks for a still's intro by the still's own name, so a video only plays if one
 	// exists (`resolve_intro` lowercases the still's extension; an install only has lowercase ones).
-	const stills = new Set(
-		usable.filter((f) => stillExt.has(extname(f.path).slice(1))).map((f) => stem(basename(f.path)))
-	);
-	const companions = videos.filter((f) => stills.has(stem(basename(f.path))));
-	const orphans = videos.filter((f) => !stills.has(stem(basename(f.path))));
+	const modeOf = (f: TreeFile) => modes.find((m) => f.path.startsWith(`backgrounds/${m}/`));
+	const stills = usable.filter((f) => stillExt.has(extname(f.path).slice(1)));
+	// the still and the video have to be there in the same mode; a shared one is there in both
+	const plays = (video: TreeFile) =>
+		stills.some((still) => {
+			const [a, b] = [modeOf(video), modeOf(still)];
+			return stem(basename(still.path)) === stem(basename(video.path)) && (!a || !b || a === b);
+		});
+	const companions = videos.filter(plays);
+	const orphans = videos.filter((f) => !plays(f));
 	return {
 		usable,
 		companions,
@@ -212,7 +224,7 @@ const LEGACY_APP_FILES = new Set([
 ]);
 
 export function detectGeneration(tree: TreeInfo): Generation {
-	const hasColors = tree.rootFiles.has('colors.toml');
+	const hasColors = tree.rootFiles.has('colors.toml') || tree.rootFiles.has('theme.toml');
 	const legacyCount = [...tree.rootFiles].filter((f) => LEGACY_APP_FILES.has(f)).length;
 	if (hasColors && legacyCount === 0) return 'native';
 	if (hasColors) return 'hybrid';

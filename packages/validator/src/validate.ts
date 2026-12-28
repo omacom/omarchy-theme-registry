@@ -4,6 +4,7 @@ import { basename, extname } from 'node:path';
 import {
 	BACKGROUND_COMPANION_STILL_EXTENSIONS,
 	BUILTIN_THEMES,
+	LAST_OMARCHY_WITHOUT_THEME_TOML,
 	LIMITS,
 	PALETTE_LEGACY_ALIASES,
 	PREVIEW_REQUIRED_FROM,
@@ -30,6 +31,7 @@ import {
 	missingRequiredKeys,
 	modeFromBackground,
 	paletteFromAlacritty,
+	palettesFromThemeToml,
 	parseColorsToml,
 	type PaletteResult
 } from './palette.ts';
@@ -275,9 +277,12 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 			`These files are dropped when the theme is installed from a repo and are regenerated from colors.toml: ${ignored.join(', ')}.`
 		);
 
-	// nested layout: no colors.toml at root but one exists deeper
-	const nested = tree.files.find((f) => f.path.includes('/') && basename(f.path) === 'colors.toml');
-	if (!tree.rootFiles.has('colors.toml') && nested)
+	// nested layout: no colors.toml or theme.toml at root but one exists deeper
+	const paletteFiles = ['colors.toml', 'theme.toml'];
+	const nested = tree.files.find(
+		(f) => f.path.includes('/') && paletteFiles.includes(basename(f.path))
+	);
+	if (!paletteFiles.some((f) => tree.rootFiles.has(f)) && nested)
 		r.error(
 			'THEME_NESTED',
 			`Theme files must be at the repository root; found ${nested.path}. Omarchy clones the whole repo and looks at the top level only.`,
@@ -286,9 +291,25 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 
 	// ── palette ────────────────────────────────────────────────────────────
 	let palette: PaletteResult | null = null;
-	let paletteSource: 'colors.toml' | 'alacritty.toml' | null = null;
+	let paletteSource: 'colors.toml' | 'theme.toml' | 'alacritty.toml' | null = null;
+	/** the modes a theme.toml has colors for */
+	let themeModes: ('light' | 'dark')[] = [];
 	const colorsText = await readRootFile(opts.dir, 'colors.toml');
+	// A theme for older versions of Omarchy too ships both, and is listed as it looks on those.
+	const themeText = await readRootFile(opts.dir, 'theme.toml');
+	/** the same for a theme with both files: only newer versions look in the folders for these */
+	let newerModes: ('light' | 'dark')[] = [];
 	if (colorsText !== null) {
+		if (themeText !== null)
+			try {
+				newerModes = palettesFromThemeToml(themeText).palettes.map((p) => p.mode);
+			} catch (e) {
+				r.warn(
+					'COLORS_PARSE',
+					`theme.toml is not valid TOML, so the theme does not work on versions of Omarchy that read it: ${(e as Error).message}`,
+					'theme.toml'
+				);
+			}
 		try {
 			palette = parseColorsToml(colorsText);
 			paletteSource = 'colors.toml';
@@ -297,6 +318,39 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 				'COLORS_PARSE',
 				`colors.toml is not valid TOML: ${(e as Error).message}`,
 				'colors.toml'
+			);
+		}
+	} else if (themeText !== null) {
+		try {
+			const { palettes } = palettesFromThemeToml(themeText);
+			themeModes = palettes.map((p) => p.mode);
+			palette = palettes[0]?.palette ?? null;
+			paletteSource = 'theme.toml';
+			if (!palette)
+				r.error(
+					'PALETTE_MISSING',
+					'theme.toml has no [colors], [light.colors] or [dark.colors]. A theme needs a palette.',
+					'theme.toml'
+				);
+			for (const other of palettes.slice(1)) {
+				const missing = missingRequiredKeys(other.palette.colors);
+				if (missing.length)
+					r.error(
+						'PALETTE_INCOMPLETE',
+						`The ${other.mode} palette is missing required keys: ${missing.join(', ')}.`,
+						'theme.toml'
+					);
+			}
+			r.warn(
+				'THEME_TOML_ONLY',
+				`Needs a newer Omarchy than ${LAST_OMARCHY_WITHOUT_THEME_TOML}, which does not read theme.toml. To work on older versions too, add a colors.toml and put wallpapers directly in backgrounds/.`,
+				'theme.toml'
+			);
+		} catch (e) {
+			r.error(
+				'COLORS_PARSE',
+				`theme.toml is not valid TOML: ${(e as Error).message}`,
+				'theme.toml'
 			);
 		}
 	} else {
@@ -320,7 +374,7 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 		} else {
 			r.error(
 				'PALETTE_MISSING',
-				'No colors.toml (and no legacy alacritty.toml to derive one from). A theme needs a palette.'
+				'No colors.toml or theme.toml (and no legacy alacritty.toml to derive a palette from). A theme needs a palette.'
 			);
 		}
 	}
@@ -373,7 +427,13 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 		const bg = palette.colors.background;
 		const luminanceMode = bg ? modeFromBackground(bg) : null;
 		mode = palette.declaredMode ?? (hasLightMarker ? 'light' : luminanceMode);
-		if (palette.declaredMode && hasLightMarker && palette.declaredMode !== 'light')
+		// Omarchy takes the mode from theme.toml alone when there is one
+		if (
+			paletteSource !== 'theme.toml' &&
+			palette.declaredMode &&
+			hasLightMarker &&
+			palette.declaredMode !== 'light'
+		)
 			r.warn(
 				'MODE_CONFLICT',
 				`colors.toml says mode = "${palette.declaredMode}" but a light.mode marker file is present.`
@@ -394,18 +454,26 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 	}
 
 	// ── backgrounds ────────────────────────────────────────────────────────
-	const backgrounds = inspectBackgrounds(tree);
+	const backgrounds = inspectBackgrounds(tree, themeModes);
+	const modeFolders = themeModes.map((m) => `backgrounds/${m}/`).join(' or ');
 	// A theme is a palette and wallpapers: without one, applying it leaves whatever wallpaper was
 	// there before, so a listing needs at least one.
 	if (backgrounds.usable.length === 0)
 		r.error(
 			'BACKGROUNDS_NONE',
-			'No wallpapers found directly in backgrounds/; add at least one (jpg, png, webp, …).'
+			themeModes.length
+				? `No wallpapers found directly in backgrounds/ or in ${modeFolders}; add at least one (jpg, png, webp, …).`
+				: 'No wallpapers found directly in backgrounds/; add at least one (jpg, png, webp, …).'
 		);
-	for (const f of backgrounds.skipped)
+	const skipped = newerModes.length
+		? inspectBackgrounds(tree, newerModes).skipped
+		: backgrounds.skipped;
+	for (const f of skipped)
 		r.warn(
 			'BACKGROUND_SKIPPED',
-			'Omarchy only installs wallpapers directly inside backgrounds/ with a lowercase supported extension (.jpg, .png, .webp, .mp4, …), and intro and loop videos directly inside backgrounds/intros/ and backgrounds/loops/.',
+			themeModes.length
+				? `Omarchy only uses wallpapers directly inside backgrounds/ or ${modeFolders} with a lowercase supported extension (.jpg, .png, .webp, .mp4, …), and intro and loop videos in an intros/ or loops/ folder beside them. A folder for a mode needs colors for that mode in theme.toml.`
+				: 'Omarchy only installs wallpapers directly inside backgrounds/ with a lowercase supported extension (.jpg, .png, .webp, .mp4, …), and intro and loop videos directly inside backgrounds/intros/ and backgrounds/loops/.',
 			f.path
 		);
 	for (const f of backgrounds.orphans)
