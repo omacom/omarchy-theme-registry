@@ -89,6 +89,9 @@ async function fixture(
 	return dir;
 }
 
+/** The palette as a theme.toml has it: without the mode, which goes in [theme]. */
+const COLORS = TOKYO.replace(/^mode = .*\n/m, '');
+
 describe('validateTheme', () => {
 	it('passes a native quattro theme with no warnings that matter', async () => {
 		const dir = await fixture('native', {
@@ -125,16 +128,18 @@ describe('validateTheme', () => {
 			backgrounds: { count: 2, has_video: false }
 		});
 		expect(r.warnings.map((w) => w.code)).toEqual([]);
-		// a marketplace install checks out what Omarchy reads plus LICENSE/README; colors.fish is
-		// neither, and Omarchy no longer reads icons.theme or the unlock images
+		// a marketplace install checks out the kinds of file a theme can be made of, plus
+		// LICENSE/README; btop.theme, colors.fish and icons.theme are neither
 		expect(r.facts.installed_files).toEqual([
 			'LICENSE',
 			'README.md',
 			'backgrounds/1-a.webp',
 			'backgrounds/2-b.webp',
 			'colors.toml',
+			'preview-unlock.png',
 			'preview.mp4',
-			'preview.png'
+			'preview.png',
+			'unlock.png'
 		]);
 	});
 
@@ -167,15 +172,15 @@ describe('validateTheme', () => {
 			'neovim.lua',
 			'vscode.json'
 		]);
-		// app colour files (shell.lock.toml) are generated from colors.toml and never checked out;
-		// alacritty.toml is, like Omarchy's own list; a wallpaper needs a lowercase extension
+		// alacritty.toml is only checked out for a theme with no other palette, and endings are
+		// matched in lowercase
 		expect(r.facts.backgrounds).toMatchObject({ count: 2, has_video: true });
 		expect(r.facts.installed_files).toEqual([
-			'alacritty.toml',
 			'backgrounds/a.png',
 			'backgrounds/loop.mp4',
 			'colors.toml',
-			'preview.png'
+			'preview.png',
+			'shell.lock.toml'
 		]);
 		const codes = r.warnings.map((w) => w.code);
 		expect(codes).toContain('IGNORED_ON_INSTALL');
@@ -217,8 +222,11 @@ describe('validateTheme', () => {
 		expect(r.facts.installed_files).toEqual([
 			'LICENSE',
 			'README.md',
+			'backgrounds/extras/road.mp4',
 			'backgrounds/intros/ghost.mp4',
+			'backgrounds/intros/old/road.mp4',
 			'backgrounds/intros/road.mp4',
+			'backgrounds/intros/road.txt',
 			'backgrounds/intros/spin.mp4',
 			'backgrounds/loops/road.webm',
 			'backgrounds/loops/sea.mp4',
@@ -321,6 +329,88 @@ cyan = "#689d6a"`,
 		expect(r.facts.installed_files).toEqual(['alacritty.toml', 'backgrounds/a.jpg', 'preview.jpg']);
 		expect(r.warnings.map((w) => w.code)).toContain('PALETTE_LEGACY');
 		expect(r.warnings.map((w) => w.code)).toContain('MODE_UNDECLARED');
+	});
+
+	it('takes a theme.toml alone for the palette, with wallpapers for each mode', async () => {
+		const dir = await fixture('theme-toml', {
+			'theme.toml': `[theme]\nmode = "light"\n[light.colors]\n${COLORS.replace('#1a1b26', '#ffffff')}[dark.colors]\n${COLORS}`,
+			// for an older Omarchy
+			'colors.toml': 'not toml',
+			'light.mode': '',
+			'alacritty.toml': '',
+			'preview.png': 'png',
+			'backgrounds/light/day.png': 'img',
+			'backgrounds/dark/night.png': 'img',
+			'backgrounds/dark/intros/night.mp4': 'video',
+			'backgrounds/more/other.png': 'img',
+			'fonts/icons.ttf': 'font',
+			'install.sh': '#!/bin/bash'
+		});
+		const r = await validateTheme({
+			dir,
+			repoUrl: 'https://github.com/x/omarchy-theme-toml-theme',
+			probeImage: probe
+		});
+		expect(r.errors).toEqual([]);
+		expect(r.facts).toMatchObject({
+			palette_source: 'theme.toml',
+			mode: 'light',
+			colors: { background: '#ffffff' },
+			backgrounds: { count: 2 }
+		});
+		expect(r.facts.installed_files).toEqual([
+			'backgrounds/dark/intros/night.mp4',
+			'backgrounds/dark/night.png',
+			'backgrounds/light/day.png',
+			'backgrounds/more/other.png',
+			'colors.toml',
+			'fonts/icons.ttf',
+			'light.mode',
+			'preview.png',
+			'theme.toml'
+		]);
+		const codes = r.warnings.map((w) => w.code);
+		expect(codes).not.toContain('MODE_UNDECLARED');
+		expect(codes).not.toContain('BACKGROUND_COMPANION_ORPHAN');
+		expect(r.warnings.filter((w) => w.code === 'BACKGROUND_SKIPPED').map((w) => w.path)).toEqual([
+			'backgrounds/more/other.png'
+		]);
+	});
+
+	it('rejects a theme.toml with a mode Omarchy could not switch to', async () => {
+		const dir = await fixture('half-theme-toml', {
+			'theme.toml': `[colors]\naccent = "#7aa2f7"\n[dark.colors]\n${COLORS}[light.colors]\nbackground = "#ffffff"\n`,
+			'preview.png': 'png',
+			'backgrounds/a.png': 'img'
+		});
+		const r = await validateTheme({
+			dir,
+			repoUrl: 'https://github.com/x/omarchy-half-theme',
+			probeImage: probe
+		});
+		expect(r.facts.mode).toBe('dark');
+		expect(r.errors).toEqual([
+			expect.objectContaining({
+				code: 'PALETTE_INCOMPLETE',
+				path: 'theme.toml',
+				message: expect.stringContaining('light palette')
+			})
+		]);
+	});
+
+	it('wants a wallpaper for each mode of a theme.toml', async () => {
+		const files = { 'preview.png': 'png', 'backgrounds/light/day.png': 'img' };
+		const codes = async (name: string, toml: string) => {
+			const dir = await fixture(name, { ...files, 'theme.toml': toml });
+			const repoUrl = `https://github.com/x/omarchy-${name}-theme`;
+			return (await validateTheme({ dir, repoUrl, probeImage: probe })).errors.map((e) => e.code);
+		};
+		const light = `[light.colors]\n${COLORS.replace('#1a1b26', '#ffffff')}`;
+		expect(await codes('light-only', light)).toEqual([]);
+		expect(await codes('dark-only', `[colors]\n${COLORS}`)).toEqual(['BACKGROUNDS_NONE']);
+		expect(await codes('both-modes', `${light}[dark.colors]\n${COLORS}`)).toEqual([
+			'BACKGROUNDS_NONE'
+		]);
 	});
 
 	it('rejects a nested layout', async () => {
