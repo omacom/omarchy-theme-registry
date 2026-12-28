@@ -1,6 +1,7 @@
 import { parse as parseToml } from 'smol-toml';
 import {
 	HUES,
+	MODES,
 	ICON_PALETTE_KEYS,
 	PALETTE_KEYS,
 	PALETTE_LEGACY_ALIASES,
@@ -15,7 +16,7 @@ type Mode = 'dark' | 'light';
 
 export interface PaletteResult {
 	colors: Palette;
-	/** `mode` as declared in the file (or legacy `theme_type`), if any */
+	/** `mode` as declared in the file (or legacy `theme_type`), if any; always known for a theme.toml */
 	declaredMode: Mode | null;
 	/** keys that were present but unparseable */
 	badKeys: string[];
@@ -103,9 +104,64 @@ export function normalizePalette(raw: Record<string, unknown>): PaletteResult {
 	return { colors, declaredMode, badKeys, unknownKeys, extras };
 }
 
+/** The only ways `bin/omarchy-theme-unpack` lets a theme.toml write a palette color. */
+const THEME_COLOR =
+	/^(?:#([0-9a-f]{6})(?:[0-9a-f]{2})?|rgb\(([0-9a-f]{6})\)|rgba\(([0-9a-f]{6})[0-9a-f]{2}\))$/i;
+
+function table(value: unknown): Record<string, unknown> {
+	return typeof value === 'object' && value !== null && !Array.isArray(value)
+		? (value as Record<string, unknown>)
+		: {};
+}
+
+/** One mode's `[colors]`, held to `omarchy-theme-unpack`'s rules (`colors_toml`). */
+function themeColors(raw: Record<string, unknown>): PaletteResult {
+	const { mode, ...colors } = raw;
+	for (const [key, value] of Object.entries(colors)) {
+		if (key.startsWith('hyprland_')) continue;
+		const match = typeof value === 'string' ? THEME_COLOR.exec(value) : null;
+		const hex = match && (match[1] ?? match[2] ?? match[3]);
+		colors[key] = hex ? `#${hex}` : null;
+	}
+	const palette = normalizePalette(colors);
+	// the mode goes in [theme]
+	if (mode !== undefined) palette.unknownKeys.push('mode');
+	return palette;
+}
+
+/**
+ * Mirrors `load` in `bin/omarchy-theme-unpack`: a palette for each mode the theme has, the one it
+ * starts in first. `[light.colors]` and `[dark.colors]` go over `[colors]`.
+ */
+export function parseThemeToml(text: string): [PaletteResult, ...PaletteResult[]] {
+	const raw = parseToml(text) as Record<string, unknown>;
+	const shared = table(raw.colors);
+	const own = { light: table(table(raw.light).colors), dark: table(table(raw.dark).colors) };
+	const modes = (['light', 'dark'] as const).filter((mode) => Object.keys(own[mode]).length > 0);
+	const declared = table(raw.theme).mode;
+	let first = MODES.find((mode) => mode === declared);
+
+	// A shared palette is that of the mode the theme says it is in, of the one mode that has none of
+	// its own, or of the one its background shows.
+	if (Object.keys(shared).length > 0) {
+		if (!first && modes.length === 1) first = modes[0] === 'light' ? 'dark' : 'light';
+		first ??= modeFromBackground(themeColors(shared).colors.background ?? '#000000');
+		if (!modes.includes(first)) modes.push(first);
+	}
+	modes.sort((a, b) => Number(b === first) - Number(a === first));
+
+	const [start = themeColors({}), ...others] = modes.map((mode) => ({
+		...themeColors({ ...shared, ...own[mode] }),
+		declaredMode: mode
+	}));
+	if (declared !== undefined && declared !== 'light' && declared !== 'dark')
+		start.badKeys.push('mode');
+	return [start, ...others];
+}
+
 /**
  * Mirrors `omarchy-theme-colors-from-alacritty`: pull the primary/normal/bright tables out of a
- * legacy alacritty.toml. Only used when colors.toml is absent.
+ * legacy alacritty.toml. Only used without a theme.toml or colors.toml.
  */
 export function paletteFromAlacritty(text: string): PaletteResult {
 	const raw = parseToml(text) as {

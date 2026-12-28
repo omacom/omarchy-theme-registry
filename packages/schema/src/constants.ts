@@ -51,20 +51,31 @@ export const INSTALL_DENIED_FILES = [
 ] as const;
 
 /**
- * Root files a marketplace install (`omarchy theme install <name>`) checks out of a theme repo:
- * the sparse-checkout patterns in `bin/omarchy-theme-files`. Only what colors.toml cannot say:
- * the palette itself (or the legacy alacritty.toml Omarchy derives one from) and the mode. Every
- * app's colour file (btop, chromium, helix, shell, …) is generated from colors.toml, so a theme's
- * own copy is never checked out. `unlock.png`, `preview-unlock.png` and `icons.theme` are gone
- * from Omarchy: the boot splash and login screen take their colours from colors.toml
- * (`SPLASH_PALETTE_KEYS`), and icon sets are chosen apart from the theme. Also checked out:
- * `SWITCHER_PREVIEW_FILES`, `INSTALLED_NOTICE_FILES`, the wallpapers directly in `backgrounds/`
- * and their intros and loops (see `installedFiles`). Keep in sync with Omarchy.
+ * What a marketplace install (`omarchy theme install <name>`) checks out of a theme repo, in any
+ * folder and case-sensitive: the patterns in `bin/omarchy-theme-fetch`, as endings (`*.toml`) and
+ * whole names (`light.mode`). It leaves `alacritty.toml` out when the theme has a `theme.toml` or
+ * `colors.toml` (see `installedFiles`). Keep in sync with Omarchy.
  */
-export const INSTALLED_THEME_FILES = ['colors.toml', 'alacritty.toml', 'light.mode'] as const;
+export const INSTALLED_FILE_ENDINGS = [
+	'.toml',
+	...['.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp', '.svg', '.svg.tpl'],
+	...['.mp4', '.m4v', '.mov', '.webm', '.mkv', '.avi'],
+	...['.mp3', '.ogg', '.wav'],
+	...['.ttf', '.ttc', '.otf'],
+	'.frag',
+	'.txt'
+] as const;
+export const INSTALLED_FILE_NAMES = [
+	'light.mode',
+	'README',
+	'README.md',
+	'LICENSE',
+	'LICENSE.md'
+] as const;
 
 /**
- * Background formats accepted directly under `backgrounds/` (depth 1). Lowercase only: the
+ * Background formats accepted directly under `backgrounds/`, or with a `theme.toml` also under
+ * `backgrounds/light/` and `backgrounds/dark/`. Lowercase only: the
  * sparse-checkout patterns are case-sensitive, so `B.JPG` never reaches a marketplace install.
  */
 export const BACKGROUND_IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp'] as const;
@@ -80,25 +91,6 @@ export const BACKGROUND_COMPANION_DIRS = ['intros', 'loops'] as const;
 
 /** The still formats an intro or loop can belong to (`resolve_intro`: no gif). */
 export const BACKGROUND_COMPANION_STILL_EXTENSIONS = ['jpg', 'jpeg', 'png', 'bmp', 'webp'] as const;
-
-/**
- * Every preview name `omarchy-theme-switcher` → `find_preview` looks for, in its order (it matches
- * them case-insensitively; a marketplace install checks out these exact lowercase names).
- */
-export const SWITCHER_PREVIEW_FILES = [
-	'preview.png',
-	'preview.jpg',
-	'preview.jpeg',
-	'preview.webp',
-	'preview.gif',
-	'preview.bmp',
-	'preview.mp4',
-	'preview.m4v',
-	'preview.mov',
-	'preview.webm',
-	'preview.mkv',
-	'preview.avi'
-] as const;
 
 /**
  * The switcher previews the marketplace can render, in priority order. A listed theme must ship
@@ -121,7 +113,7 @@ export const INSTALLED_NOTICE_FILES = [
 	'README.txt'
 ] as const;
 
-/** Palette keys the validator requires in `colors.toml` for a theme to be listed. */
+/** Palette keys the validator requires in `theme.toml` or `colors.toml` for a theme to be listed. */
 export const PALETTE_REQUIRED_KEYS = [
 	'accent',
 	'background',

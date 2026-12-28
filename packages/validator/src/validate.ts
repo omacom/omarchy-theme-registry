@@ -15,6 +15,7 @@ import {
 import type { RepoMeta } from './github.ts';
 import {
 	detectGeneration,
+	hasPaletteFile,
 	findPreview,
 	hasRootFileMatching,
 	ignoredOnInstall,
@@ -31,6 +32,7 @@ import {
 	modeFromBackground,
 	paletteFromAlacritty,
 	parseColorsToml,
+	parseThemeToml,
 	type PaletteResult
 } from './palette.ts';
 import { SAMPLE_SIZE, matchWallpapers, type ImageSample } from './preview-match.ts';
@@ -272,12 +274,12 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 	if (ignored.length)
 		r.warn(
 			'IGNORED_ON_INSTALL',
-			`These files are dropped when the theme is installed from a repo and are regenerated from colors.toml: ${ignored.join(', ')}.`
+			`These files are dropped when the theme is installed from a repo and are regenerated from its palette: ${ignored.join(', ')}.`
 		);
 
-	// nested layout: no colors.toml at root but one exists deeper
+	// nested layout: no palette at root but one exists deeper
 	const nested = tree.files.find((f) => f.path.includes('/') && basename(f.path) === 'colors.toml');
-	if (!tree.rootFiles.has('colors.toml') && nested)
+	if (!hasPaletteFile(tree) && nested)
 		r.error(
 			'THEME_NESTED',
 			`Theme files must be at the repository root; found ${nested.path}. Omarchy clones the whole repo and looks at the top level only.`,
@@ -286,17 +288,21 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 
 	// ── palette ────────────────────────────────────────────────────────────
 	let palette: PaletteResult | null = null;
-	let paletteSource: 'colors.toml' | 'alacritty.toml' | null = null;
-	const colorsText = await readRootFile(opts.dir, 'colors.toml');
-	if (colorsText !== null) {
+	let otherModes: PaletteResult[] = [];
+	let paletteSource: ValidationReport['facts']['palette_source'] = null;
+	// a theme.toml alone gives the palette; a colors.toml beside it is for older Omarchy versions
+	const paletteFile = tree.rootFiles.has('theme.toml') ? 'theme.toml' : 'colors.toml';
+	const paletteText = await readRootFile(opts.dir, paletteFile);
+	if (paletteText !== null) {
 		try {
-			palette = parseColorsToml(colorsText);
-			paletteSource = 'colors.toml';
+			if (paletteFile === 'theme.toml') [palette, ...otherModes] = parseThemeToml(paletteText);
+			else palette = parseColorsToml(paletteText);
+			paletteSource = paletteFile;
 		} catch (e) {
 			r.error(
 				'COLORS_PARSE',
-				`colors.toml is not valid TOML: ${(e as Error).message}`,
-				'colors.toml'
+				`${paletteFile} is not valid TOML: ${(e as Error).message}`,
+				paletteFile
 			);
 		}
 	} else {
@@ -307,7 +313,7 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 				paletteSource = 'alacritty.toml';
 				r.warn(
 					'PALETTE_LEGACY',
-					'No colors.toml; the palette is derived from alacritty.toml the way Omarchy does on install. Add a colors.toml for full control.',
+					'No theme.toml or colors.toml; the palette is derived from alacritty.toml the way Omarchy does on install. Add a theme.toml or colors.toml for full control.',
 					'alacritty.toml'
 				);
 			} catch (e) {
@@ -320,7 +326,7 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 		} else {
 			r.error(
 				'PALETTE_MISSING',
-				'No colors.toml (and no legacy alacritty.toml to derive one from). A theme needs a palette.'
+				'No theme.toml or colors.toml at the repository root (and no legacy alacritty.toml to derive a palette from). A theme needs a palette.'
 			);
 		}
 	}
@@ -333,9 +339,18 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 		if (missing.length)
 			r.error(
 				'PALETTE_INCOMPLETE',
-				`Palette is missing required keys: ${missing.join(', ')}.`,
+				`Palette is missing required keys: ${missing.join(', ')}.${paletteSource === 'theme.toml' && tree.rootFiles.has('colors.toml') ? ' Omarchy ignores colors.toml when there is a theme.toml.' : ''}`,
 				paletteSource!
 			);
+		for (const other of otherModes) {
+			const otherMissing = missingRequiredKeys(other.colors);
+			if (otherMissing.length)
+				r.error(
+					'PALETTE_INCOMPLETE',
+					`The ${other.declaredMode} palette is missing required keys: ${otherMissing.join(', ')}.`,
+					paletteSource!
+				);
+		}
 		if (palette.badKeys.length) {
 			const required = new Set<string>(PALETTE_REQUIRED_KEYS);
 			const bad = palette.badKeys.filter((k) => required.has(PALETTE_LEGACY_ALIASES[k] ?? k));
@@ -369,7 +384,7 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 				paletteSource!
 			);
 
-		const hasLightMarker = tree.rootFiles.has('light.mode');
+		const hasLightMarker = paletteSource !== 'theme.toml' && tree.rootFiles.has('light.mode');
 		const bg = palette.colors.background;
 		const luminanceMode = bg ? modeFromBackground(bg) : null;
 		mode = palette.declaredMode ?? (hasLightMarker ? 'light' : luminanceMode);
@@ -405,7 +420,7 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 	for (const f of backgrounds.skipped)
 		r.warn(
 			'BACKGROUND_SKIPPED',
-			'Omarchy only installs wallpapers directly inside backgrounds/ with a lowercase supported extension (.jpg, .png, .webp, .mp4, …), and intro and loop videos directly inside backgrounds/intros/ and backgrounds/loops/.',
+			'Omarchy only uses wallpapers directly inside backgrounds/ (with a theme.toml, also backgrounds/light/ and backgrounds/dark/) with a lowercase supported extension (.jpg, .png, .webp, .mp4, …), and intro and loop videos directly inside backgrounds/intros/ and backgrounds/loops/.',
 			f.path
 		);
 	for (const f of backgrounds.orphans)
@@ -551,13 +566,13 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 		}
 	}
 
-	for (const p of suspiciousFiles(tree))
+	const installed = installedFiles(tree);
+	for (const p of suspiciousFiles(tree).filter((p) => !installed.includes(p)))
 		r.warn(
 			'NON_THEME_PAYLOAD',
 			'Script, launcher or binary. It stays in your repository; a marketplace install does not check it out.',
 			p
 		);
-	const installed = installedFiles(tree, backgrounds);
 
 	for (const f of tree.files) {
 		if (f.isSymlink || f.path.startsWith('backgrounds/') || f.path === previewPath) continue;

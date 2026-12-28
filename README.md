@@ -4,7 +4,7 @@ The list of community themes behind [themes.omarchy.org](https://themes.omarchy.
 
 ## Submit your theme
 
-1. Make a theme. The [Omarchy manual](https://omarchy.org/manual/making-your-own-theme/) has the full guide; the short version is a public GitHub repo named `omarchy-<name>-theme` with `colors.toml`, a `backgrounds/` folder and a 16:9 `preview.png` at its root.
+1. Make a theme. The [Omarchy manual](https://omarchy.org/manual/making-your-own-theme/) has the full guide; the short version is a public GitHub repo named `omarchy-<name>-theme` with a `theme.toml` or `colors.toml`, a `backgrounds/` folder and a 16:9 `preview.png` at its root.
 2. [**Submit a theme**](https://github.com/omacom/omarchy-theme-registry/issues/new?template=submit-theme.yml).
 3. Within a few minutes a bot comments a validation report on the issue.
    - **Passed:** a pull request is opened for you and a maintainer merges it. The bot tells you on the issue; your theme appears on the site at the next catalog build, which runs every six hours.
@@ -20,11 +20,13 @@ If your theme's `preview.png` is just its wallpaper, the theme stays listed, and
 
 The validator enforces what `omarchy theme install` enforces, plus a few things that make a good listing. Errors block; warnings are shown on your theme page as hints.
 
-**Errors** — repository missing or private; theme not at the repo root; symlinks; no palette (`colors.toml`, or a legacy `alacritty.toml` to derive from) or one missing required keys; no `preview.png` at the root, one narrower than 1000 px, or one that is mostly a wallpaper from `backgrounds/` (also cropped or in a frame) rather than a screenshot of the theme in use (for themes already listed this is a warning until 8 January 2027 and takes the theme off the marketplace from then on); images over 50 MB / 40 MP; repository over 400 MB; an install name Omarchy refuses (rename the repo).
+**Errors** — repository missing or private; theme not at the repo root; symlinks; no palette (`theme.toml`, `colors.toml`, or a legacy `alacritty.toml` to derive from) or one missing required keys (for each mode a `theme.toml` has); no `preview.png` at the root, one narrower than 1000 px, or one that is mostly a wallpaper from `backgrounds/` (also cropped or in a frame) rather than a screenshot of the theme in use (for themes already listed this is a warning until 8 January 2027 and takes the theme off the marketplace from then on); images over 50 MB / 40 MP; repository over 400 MB; an install name Omarchy refuses (rename the repo).
 
 **Warnings** — archived repo; files Omarchy drops on install (`*.lua`, terminal configs, `vscode.json`); undeclared or conflicting `mode`; heavy or oddly named backgrounds, backgrounds in other subfolders, or an intro or loop video with no still of the same name; no README or LICENSE; no `omarchy-theme` topic; unconventional repo name; scripts or binaries in the repo (a marketplace install never checks them out).
 
-The report also lists what `omarchy theme install <name>` puts on a machine: `colors.toml` (or a legacy `alacritty.toml`), `light.mode`, `preview.*`, the wallpapers directly in `backgrounds/` and their intro and loop videos in `backgrounds/intros/` and `backgrounds/loops/` (lowercase extensions), and your LICENSE and README. Omarchy no longer uses `unlock.png`, `preview-unlock.png` or `icons.theme`: the boot splash and login screen take their colours from `colors.toml` (optionally `splash_background`, `splash_foreground`, `splash_accent`, `splash_error`), and icon sets are chosen separately. Omarchy generates every app's colours (btop, Chromium, Helix, the shell and the rest) from `colors.toml`, so per-app colour files you ship are not used. Anything else — scripts, plugins, configs for other apps — stays in your repository and never reaches a user's machine.
+A `theme.toml` holds a whole theme, light and dark included, and Omarchy then ignores a `colors.toml` beside it; ship both only for older Omarchy versions. With both modes in it, the listing shows the colors of the one it starts in. Its wallpapers can also be in `backgrounds/light/` and `backgrounds/dark/`, for one mode each.
+
+The report also lists what `omarchy theme install <name>` puts on a machine, which is only the kinds of file a theme is made of: `*.toml`, `light.mode`, pictures, videos, sounds, fonts, `*.frag` shaders, `*.txt`, and your LICENSE and README (lowercase extensions). An `alacritty.toml` is only downloaded for a theme with no `theme.toml` or `colors.toml`, to get its colors. Omarchy uses the wallpapers directly in `backgrounds/`, with their intro and loop videos in `backgrounds/intros/` and `backgrounds/loops/`. It generates every app's colours (btop, Chromium, Helix and the rest) from your palette, the boot splash and login screen included (optionally `splash_background`, `splash_foreground`, `splash_accent`, `splash_error`), and icon sets (`icons.theme`) are chosen separately. Anything else, such as scripts, plugins and configs for other apps, stays in your repository and never reaches a user's machine.
 
 ### What shows up on the theme page
 
@@ -33,7 +35,7 @@ Everything comes from your repository, so keep it tidy there:
 - **Name** from the issue form (defaults to the repo name), **author** from the GitHub owner.
 - **Description** is the GitHub repository description.
 - **Tags** are your repository's GitHub topics, minus boilerplate such as `omarchy-theme`, `hyprland` or `dark`. Add descriptive topics like `warm`, `neon`, `anime`, `minimal`.
-- **Mode, colours and hue** from `colors.toml`; **license** and **stars** from GitHub; the **preview** is your `preview.png`, the same image Omarchy shows in its theme switcher.
+- **Mode, colours and hue** from `theme.toml` or `colors.toml`; **license** and **stars** from GitHub; the **preview** is your `preview.png`, the same image Omarchy shows in its theme switcher.
 
 ## Browse and install
 

@@ -1,6 +1,7 @@
 export { assignSlug, deriveSlug, isValidSlug, canonicalRepoUrl, repoOwnerAndName } from './slug.ts';
 export {
 	parseColorsToml,
+	parseThemeToml,
 	paletteFromAlacritty,
 	normalizePalette,
 	normalizeHex,

@@ -1,3 +1,4 @@
+import { basename } from 'node:path';
 import { INSTALLED_NOTICE_FILES, type CatalogTheme } from '@omarchy-themes/schema';
 
 /** What the digest needs from a catalog entry; the previous catalog is read loosely by these. */
@@ -46,7 +47,7 @@ export function installedChanges(
 ): FileChange[] {
 	const notice = new Set<string>(INSTALLED_NOTICE_FILES);
 	const themed = new Set(
-		[...before.installed_files, ...after.installed_files].filter((p) => !notice.has(p))
+		[...before.installed_files, ...after.installed_files].filter((p) => !notice.has(basename(p)))
 	);
 	return files.filter(
 		(f) => themed.has(f.path) || (f.previous !== undefined && themed.has(f.previous))

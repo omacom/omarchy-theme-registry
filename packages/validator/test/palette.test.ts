@@ -5,7 +5,8 @@ import {
 	modeFromBackground,
 	normalizeHex,
 	paletteFromAlacritty,
-	parseColorsToml
+	parseColorsToml,
+	parseThemeToml
 } from '../src/palette.ts';
 
 describe('normalizeHex', () => {
@@ -155,4 +156,45 @@ describe('hueBucket', () => {
 		['#8a8a8a', 'gray'],
 		['#000000', 'gray']
 	])('%s → %s', (hex, hue) => expect(hueBucket(hex)).toBe(hue));
+});
+
+describe('parseThemeToml', () => {
+	const modes = (text: string) =>
+		parseThemeToml(text).map((p) => `${p.declaredMode} ${p.colors.background}`);
+
+	it('works out the modes as omarchy-theme-unpack does, the starting one first', () => {
+		const light = '[light.colors]\nbackground = "#ffffff"\n';
+		const dark = '[dark.colors]\nbackground = "#000000"\n';
+		// one palette: its background tells, unless [theme] does
+		expect(modes('[colors]\nbackground = "#eeeeee"')).toEqual(['light #eeeeee']);
+		expect(modes('[theme]\nmode = "dark"\n[colors]\nbackground = "#eeeeee"')).toEqual([
+			'dark #eeeeee'
+		]);
+		// a palette for each, or one shared with the mode that has none of its own
+		expect(modes(dark + light)).toEqual(['light #ffffff', 'dark #000000']);
+		expect(modes(`[theme]\nmode = "dark"\n${dark}${light}`)).toEqual([
+			'dark #000000',
+			'light #ffffff'
+		]);
+		expect(modes(`[colors]\nbackground = "#111111"\n${light}`)).toEqual([
+			'dark #111111',
+			'light #ffffff'
+		]);
+	});
+
+	it('lays the colors of a mode over the shared ones', () => {
+		const [palette] = parseThemeToml(
+			'[colors]\nred = "#ff0000"\nblue = "#0000ff"\n[dark.colors]\nbackground = "#000000"\nblue = "#8888ff"\n[theme]\nmode = "dark"'
+		);
+		expect(palette.colors).toEqual({ red: '#ff0000', blue: '#8888ff', background: '#000000' });
+	});
+
+	it('takes only the colors Omarchy does, without their alpha', () => {
+		const [palette] = parseThemeToml(
+			'[colors]\nmode = "dark"\nbackground = "#11223344"\nred = "rgb(AA0000)"\ngreen = "rgba(00aa0080)"\nblue = "0000aa"\ncyan = "red"'
+		);
+		expect(palette.colors).toEqual({ background: '#112233', red: '#aa0000', green: '#00aa00' });
+		expect(palette.badKeys).toEqual(['blue', 'cyan']);
+		expect(palette.unknownKeys).toEqual(['mode']);
+	});
 });

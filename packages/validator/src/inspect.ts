@@ -6,10 +6,9 @@ import {
 	BACKGROUND_IMAGE_EXTENSIONS,
 	BACKGROUND_VIDEO_EXTENSIONS,
 	INSTALL_DENIED_FILES,
-	INSTALLED_NOTICE_FILES,
-	INSTALLED_THEME_FILES,
-	PREVIEW_CANDIDATES,
-	SWITCHER_PREVIEW_FILES
+	INSTALLED_FILE_ENDINGS,
+	INSTALLED_FILE_NAMES,
+	PREVIEW_CANDIDATES
 } from '@omarchy-themes/schema';
 
 export interface TreeFile {
@@ -93,34 +92,34 @@ export function ignoredOnInstall(tree: TreeInfo): string[] {
 		.sort();
 }
 
+/** Whether the palette comes from `theme.toml` or `colors.toml`, not a legacy `alacritty.toml`. */
+export function hasPaletteFile(tree: TreeInfo): boolean {
+	return tree.rootFiles.has('theme.toml') || tree.rootFiles.has('colors.toml');
+}
+
 /**
- * What a marketplace install puts on the machine: the exact names `omarchy theme install <name>`
- * checks out (`INSTALLED_THEME_FILES`, `SWITCHER_PREVIEW_FILES`, `INSTALLED_NOTICE_FILES`), the
- * wallpapers directly under `backgrounds/` with a lowercase supported extension, and the videos
- * directly under `backgrounds/intros/` and `backgrounds/loops/`, mirroring the patterns in
- * Omarchy's `bin/omarchy-theme-files`. Informational — Omarchy's sparse checkout is what enforces
- * it. Symlinks are never listed. Sorted, relative to the theme root.
+ * What `omarchy theme install <name>` checks out, mirroring `bin/omarchy-theme-fetch`.
+ * Informational: Omarchy's sparse checkout is what enforces it. Symlinks are never listed.
+ * Sorted, relative to the theme root.
  */
-export function installedFiles(tree: TreeInfo, precomputedBg?: BackgroundInfo): string[] {
-	const wanted = new Set<string>([
-		...INSTALLED_THEME_FILES,
-		...SWITCHER_PREVIEW_FILES,
-		...INSTALLED_NOTICE_FILES
-	]);
-	const bg = precomputedBg ?? inspectBackgrounds(tree);
-	const backgrounds = new Set([...bg.usable, ...bg.companions, ...bg.orphans].map((f) => f.path));
+export function installedFiles(tree: TreeInfo): string[] {
+	const names = new Set<string>(INSTALLED_FILE_NAMES);
+	const skipAlacritty = hasPaletteFile(tree);
 	return tree.files
 		.filter((f) => {
-			if (f.isSymlink) return false;
-			if (backgrounds.has(f.path)) return true;
-			return !f.path.includes('/') && wanted.has(f.path);
+			const name = basename(f.path);
+			if (f.isSymlink || (skipAlacritty && name === 'alacritty.toml')) return false;
+			return names.has(name) || INSTALLED_FILE_ENDINGS.some((ending) => name.endsWith(ending));
 		})
 		.map((f) => f.path)
 		.sort();
 }
 
 export interface BackgroundInfo {
-	/** direct children of backgrounds/ that Omarchy will pick up */
+	/**
+	 * wallpapers Omarchy will pick up: directly in backgrounds/, and with a theme.toml also in
+	 * backgrounds/light/ and backgrounds/dark/, which it lays over backgrounds/ for that mode
+	 */
 	usable: TreeFile[];
 	/** intro and loop videos (backgrounds/intros/, backgrounds/loops/) named after a usable still */
 	companions: TreeFile[];
@@ -147,13 +146,15 @@ export function inspectBackgrounds(tree: TreeInfo): BackgroundInfo {
 	const vid = new Set<string>(BACKGROUND_VIDEO_EXTENSIONS);
 	const stillExt = new Set<string>(BACKGROUND_COMPANION_STILL_EXTENSIONS);
 	const companionDirs = new Set<string>(BACKGROUND_COMPANION_DIRS);
+	const perMode = tree.rootFiles.has('theme.toml');
 	const usable: TreeFile[] = [];
 	const videos: TreeFile[] = [];
 	const skipped: TreeFile[] = [];
 	let hasVideo = false;
 	for (const f of tree.files) {
 		if (!f.path.startsWith('backgrounds/') || f.isSymlink) continue;
-		const rest = f.path.slice('backgrounds/'.length);
+		let rest = f.path.slice('backgrounds/'.length);
+		if (perMode) rest = rest.replace(/^(light|dark)\//, '');
 		// case-sensitive, like the sparse-checkout patterns that decide what an install gets
 		const ext = extname(rest).slice(1);
 		const parts = rest.split('/');
@@ -212,7 +213,7 @@ const LEGACY_APP_FILES = new Set([
 ]);
 
 export function detectGeneration(tree: TreeInfo): Generation {
-	const hasColors = tree.rootFiles.has('colors.toml');
+	const hasColors = hasPaletteFile(tree);
 	const legacyCount = [...tree.rootFiles].filter((f) => LEGACY_APP_FILES.has(f)).length;
 	if (hasColors && legacyCount === 0) return 'native';
 	if (hasColors) return 'hybrid';
