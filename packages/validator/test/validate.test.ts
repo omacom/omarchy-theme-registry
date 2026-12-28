@@ -398,6 +398,21 @@ cyan = "#689d6a"`,
 		]);
 	});
 
+	it('wants a wallpaper for each mode of a theme.toml', async () => {
+		const files = { 'preview.png': 'png', 'backgrounds/light/day.png': 'img' };
+		const codes = async (name: string, toml: string) => {
+			const dir = await fixture(name, { ...files, 'theme.toml': toml });
+			const repoUrl = `https://github.com/x/omarchy-${name}-theme`;
+			return (await validateTheme({ dir, repoUrl, probeImage: probe })).errors.map((e) => e.code);
+		};
+		const light = `[light.colors]\n${COLORS.replace('#1a1b26', '#ffffff')}`;
+		expect(await codes('light-only', light)).toEqual([]);
+		expect(await codes('dark-only', `[colors]\n${COLORS}`)).toEqual(['BACKGROUNDS_NONE']);
+		expect(await codes('both-modes', `${light}[dark.colors]\n${COLORS}`)).toEqual([
+			'BACKGROUNDS_NONE'
+		]);
+	});
+
 	it('rejects a nested layout', async () => {
 		const dir = await fixture('nested', {
 			'README.md': '#',

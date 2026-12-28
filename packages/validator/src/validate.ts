@@ -412,10 +412,18 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 	const backgrounds = inspectBackgrounds(tree);
 	// A theme is a palette and wallpapers: without one, applying it leaves whatever wallpaper was
 	// there before, so a listing needs at least one.
-	if (backgrounds.usable.length === 0)
+	// The ones in backgrounds/light/ and backgrounds/dark/ are no use to the other mode.
+	const bare = [mode, ...otherModes.map((p) => p.declaredMode)].some((m) =>
+		backgrounds.usable.every((f) =>
+			f.path.startsWith(`backgrounds/${m === 'light' ? 'dark' : 'light'}/`)
+		)
+	);
+	if (bare)
 		r.error(
 			'BACKGROUNDS_NONE',
-			'No wallpapers found directly in backgrounds/; add at least one (jpg, png, webp, …).'
+			backgrounds.usable.length
+				? 'A mode of this theme has no wallpaper: add one to its own folder, or directly in backgrounds/ for both.'
+				: 'No wallpapers found directly in backgrounds/; add at least one (jpg, png, webp, …).'
 		);
 	for (const f of backgrounds.skipped)
 		r.warn(
