@@ -3,6 +3,8 @@ name: Submission
 # Issue-driven submissions: an issue from the "Submit a theme" form (label `submission`) is
 # validated, gets a report comment, and — when green — a PR adding themes/<slug>.json.
 # Commenting `/recheck` on the issue re-runs everything. Issues already `published` are left alone.
+# An issue opened from the command line has the form's text but not its label (only maintainers can set
+# one there): it is known by its title and first heading, and `publish` adds the label.
 # A maintainer commenting `/accept-preview` re-runs it too, accepting the preview the validator
 # took for the wallpaper (PREVIEW_IS_WALLPAPER): the entry records which file was accepted.
 # `/reject-preview` is the opposite, for a preview that passed but does not show the theme in use:
@@ -37,7 +39,10 @@ jobs:
       group: submission-${{ github.event.issue.number }}
       cancel-in-progress: true
     if: >-
-      contains(github.event.issue.labels.*.name, 'submission') &&
+      (
+        contains(github.event.issue.labels.*.name, 'submission') ||
+        (startsWith(github.event.issue.title, 'Submit:') && contains(github.event.issue.body, '### Repository URL'))
+      ) &&
       !contains(github.event.issue.labels.*.name, 'theme-broken') &&
       !contains(github.event.issue.labels.*.name, 'published') &&
       (
@@ -107,7 +112,7 @@ jobs:
             fi
           fi
           gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" > issue.json
-          if [ "$(jq -r '(.pull_request == null) and ([.labels[].name] | index("submission") != null) and ([.labels[].name] | index("published") == null) and ([.labels[].name] | index("theme-broken") == null)' issue.json)" != 'true' ]; then
+          if [ "$(jq -r '(.pull_request == null) and (([.labels[].name] | index("submission") != null) or ((.title | ascii_downcase | startswith("submit:")) and (.body // "" | ascii_downcase | contains("### repository url")))) and ([.labels[].name] | index("published") == null) and ([.labels[].name] | index("theme-broken") == null)' issue.json)" != 'true' ]; then
             echo "::error::#$ISSUE is not an open theme submission."
             exit 1
           fi
@@ -206,6 +211,7 @@ jobs:
 
       - name: Report on the issue
         run: |
+          gh issue edit "$ISSUE" --add-label submission
           {
             echo '<!-- omarchy-themes-submission -->'
             cat report.md
