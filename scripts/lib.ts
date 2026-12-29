@@ -26,6 +26,8 @@ export const SITE_URL = (process.env.SITE_URL ?? 'https://themes.omarchy.org').r
 /** Where the build writes its change digest: capped for the pinned issue, and in full. */
 export const DIGEST_PATH = join(WORK_DIR, 'digest.md');
 export const DIGEST_FULL_PATH = join(WORK_DIR, 'digest-full.md');
+/** The build report for the run summary (`build-summary.ts`). */
+export const SUMMARY_PATH = join(WORK_DIR, 'build-summary.md');
 
 /**
  * The catalog live on the CDN before this build, read loosely: only the fields the digest needs,

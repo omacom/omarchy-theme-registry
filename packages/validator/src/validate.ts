@@ -213,7 +213,7 @@ export function repoFindings(
 	if (meta.sizeKb * 1024 > LIMITS.repoSizeBytes)
 		r.error(
 			'REPO_TOO_LARGE',
-			`Repository is ${fmtMb(meta.sizeKb * 1024)}; the limit is ${fmtMb(LIMITS.repoSizeBytes)}.`
+			`Repository is ${fmtMb(meta.sizeKb * 1024)} with its git history; the limit is ${fmtMb(LIMITS.repoSizeBytes)}.`
 		);
 	if (!meta.topics.includes('omarchy-theme'))
 		r.warn('REPO_NO_TOPIC', 'Add the GitHub topic `omarchy-theme` so the theme is discoverable.');
@@ -594,10 +594,11 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 				f.path
 			);
 	}
-	if (tree.totalBytes > LIMITS.repoSizeBytes)
+	// Not a REPO_ code: those are re-checked from GitHub's metadata, which does not have this size.
+	if (tree.totalBytes > LIMITS.checkoutBytes)
 		r.error(
-			'REPO_TOO_LARGE',
-			`Checked-out tree is ${fmtMb(tree.totalBytes)}; the limit is ${fmtMb(LIMITS.repoSizeBytes)}.`
+			'CHECKOUT_TOO_LARGE',
+			`The theme's files are ${fmtMb(tree.totalBytes)}; the limit is ${fmtMb(LIMITS.checkoutBytes)}.`
 		);
 
 	return {

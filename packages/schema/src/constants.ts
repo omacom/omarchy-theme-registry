@@ -249,7 +249,10 @@ export const GENERATIONS = ['native', 'hybrid', 'legacy'] as const;
 
 /** Hard caps enforced by the validator (errors). */
 export const LIMITS = {
-	repoSizeBytes: 400 * 1024 * 1024,
+	/** The whole repository with its git history, as GitHub reports it: replaced videos stay in it. */
+	repoSizeBytes: 1000 * 1024 * 1024,
+	/** The files at the listed commit, which is the most an install can download. */
+	checkoutBytes: 400 * 1024 * 1024,
 	imageBytes: 50 * 1024 * 1024,
 	imagePixels: 40_000_000,
 	previewMinWidth: 1000

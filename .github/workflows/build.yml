@@ -73,20 +73,7 @@ jobs:
         run: node scripts/upload.ts
 
       - name: Publish build report
-        run: |
-          {
-            echo '### Catalog build'
-            node -e '
-              const r = require("./dist/report.json");
-              console.log(`Generated ${r.generated_at}`);
-              console.log("");
-              for (const [k, v] of Object.entries(r.counts)) console.log(`- ${k}: ${v}`);
-              if (r.problems.length) {
-                console.log(""); console.log("| theme | status | detail |"); console.log("|---|---|---|");
-                for (const p of r.problems) console.log(`| ${p.slug} | ${p.status} | ${(p.errors ?? [p.reason ?? "repository missing"]).slice(0,2).join("<br>").replaceAll("|","\\|")} |`);
-              }
-            '
-          } >> "$GITHUB_STEP_SUMMARY"
+        run: cat .work/build-summary.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Add the change digest to the summary
         run: |

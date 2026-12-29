@@ -54,6 +54,7 @@ import {
 	CDN_BASE_URL,
 	DIGEST_FULL_PATH,
 	DIGEST_PATH,
+	SUMMARY_PATH,
 	DIST_DIR,
 	SITE_URL,
 	WORK_DIR,
@@ -70,6 +71,7 @@ import {
 	validatorVersion,
 	writeJson
 } from './lib.ts';
+import { renderBuildSummary } from './build-summary.ts';
 
 const args = process.argv.slice(2);
 const only = args.includes('--only') ? new Set(args[args.indexOf('--only') + 1]!.split(',')) : null;
@@ -119,6 +121,7 @@ await mkdir(PREVIEW_CACHE, { recursive: true });
 await rm(OUT, { recursive: true, force: true });
 await rm(DIGEST_PATH, { force: true });
 await rm(DIGEST_FULL_PATH, { force: true });
+await rm(SUMMARY_PATH, { force: true });
 // What is live now, to report what this build changes. A partial (--only) build has no digest.
 const published = only ? null : await fetchPublishedCatalog();
 await mkdir(join(OUT, 'previews'), { recursive: true });
@@ -505,6 +508,15 @@ const report = {
 };
 // For maintainers (run summary and saved run files), not published: it sits outside dist/v1/.
 await writeJson(join(DIST_DIR, 'report.json'), report);
+await writeFile(
+	SUMMARY_PATH,
+	renderBuildSummary({
+		generatedAt: now,
+		counts: report.counts,
+		problems: report.problems,
+		repos: Object.fromEntries(entries.map((e) => [e.slug, e.repo]))
+	}) + '\n'
+);
 
 log(`\nCatalog: ${themes.length} themes → ${OUT}`);
 log(

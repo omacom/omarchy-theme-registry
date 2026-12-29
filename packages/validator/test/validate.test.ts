@@ -1,4 +1,13 @@
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile, chmod } from 'node:fs/promises';
+import {
+	mkdtemp,
+	mkdir,
+	readFile,
+	rm,
+	symlink,
+	truncate,
+	writeFile,
+	chmod
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -526,13 +535,27 @@ cyan = "#689d6a"`,
 	});
 });
 
+describe('checkout size', () => {
+	it('blocks a theme whose files are too large, under a code a cached report keeps', async () => {
+		const dir = await fixture('heavy', { 'colors.toml': TOKYO, 'big.bin': '' });
+		await truncate(join(dir, 'big.bin'), 401 * 1024 * 1024);
+		const r = await validateTheme({
+			dir,
+			repoUrl: 'https://github.com/x/omarchy-heavy-theme',
+			probeImage: probe
+		});
+		expect(r.errors.map((e) => e.code)).toContain('CHECKOUT_TOO_LARGE');
+		expect(REPO_META_CODES.has('CHECKOUT_TOO_LARGE')).toBe(false);
+	});
+});
+
 describe('repoFindings', () => {
 	it('is clean for a healthy repo', () => {
 		expect(repoFindings(meta())).toEqual({ errors: [], warnings: [] });
 	});
 
 	it('blocks private and oversized repos from metadata alone', () => {
-		const { errors } = repoFindings(meta({ isPrivate: true, sizeKb: 500 * 1024 }));
+		const { errors } = repoFindings(meta({ isPrivate: true, sizeKb: 1100 * 1024 }));
 		expect(errors.map((e) => e.code).sort()).toEqual(['REPO_PRIVATE', 'REPO_TOO_LARGE']);
 	});
 
@@ -554,7 +577,7 @@ describe('repoFindings', () => {
 			isPrivate: true,
 			isArchived: true,
 			movedTo: 'https://github.com/y/z',
-			sizeKb: 500 * 1024,
+			sizeKb: 1100 * 1024,
 			topics: [],
 			license: null
 		});
