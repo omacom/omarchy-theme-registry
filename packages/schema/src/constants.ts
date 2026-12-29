@@ -8,9 +8,11 @@ export const SLUG_RE = /^[a-z0-9_][a-z0-9._+-]*$/;
 
 /**
  * Built-in themes shipped in `$OMARCHY_PATH/themes`. Reserved slugs — a community theme cannot shadow one.
+ * `retro-82` became `afterglow` after v4.6.3, and stays reserved for the releases that still ship it.
  * Includes hardware-limited ones (`anduril-bluechip`): hidden elsewhere, but `omarchy theme set` still finds them.
  */
 export const BUILTIN_THEMES = [
+	'afterglow',
 	'anduril-bluechip',
 	'catppuccin',
 	'catppuccin-latte',
@@ -27,6 +29,11 @@ export const BUILTIN_THEMES = [
 	'matte-black',
 	'miasma',
 	'nord',
+	'omac-os-9',
+	'omac-os-x',
+	'omadore-64',
+	'omarchy-95',
+	'omiga-workbench',
 	'retro-82',
 	'ristretto',
 	'rose-pine',
