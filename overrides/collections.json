@@ -4,7 +4,7 @@
 		"title": "Featured",
 		"description": "The curators' current favorites.",
 		"home": true,
-		"themes": ["lumon-oldjobobo", "city-783", "crimson-gold", "harbordark", "forest-night"]
+		"themes": ["city-783", "harbordark", "forest-night", "old-bone", "karoshi"]
 	},
 	{
 		"slug": "winter",
@@ -34,7 +34,7 @@
 		"slug": "let-there-be-light",
 		"title": "Let there be light",
 		"description": "Light themes worth leaving the dark for.",
-		"themes": ["coffee-day", "roseofdune", "harbor", "mapquest", "vellum"]
+		"themes": ["coffee-day", "roseofdune", "harbor", "mapquest", "vellum", "sekigan"]
 	},
 	{
 		"slug": "less-is-more",
@@ -47,7 +47,8 @@
 			"oxocarbon",
 			"midnight",
 			"vesper",
-			"black-sand"
+			"black-sand",
+			"hyper-mono"
 		]
 	}
 ]
