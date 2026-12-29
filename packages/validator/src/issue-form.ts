@@ -36,7 +36,8 @@ export function parseIssueForm(body: string): IssueFormFields {
 	const sections = formSections(body);
 
 	const value = (label: string): string | null => {
-		const v = sections.get(label)?.trim();
+		const typed = [...sections].find(([l]) => l.toLowerCase() === label.toLowerCase());
+		const v = typed?.[1].trim();
 		if (!v) return null;
 		return v.split('\n')[0]!.trim();
 	};
@@ -50,4 +51,12 @@ export function parseIssueForm(body: string): IssueFormFields {
 		name: value(ISSUE_FORM_FIELDS.name),
 		checks
 	};
+}
+
+/** The boxes the form's own YAML marks as required that the issue does not have ticked. */
+export function uncheckedBoxes(body: string, form: string): string[] {
+	const { checks } = parseIssueForm(body);
+	return [...form.matchAll(/^\s*- label: (.+)\n\s+required: true$/gm)]
+		.map((m) => m[1]!.trim().replace(/^'(.*)'$/, '$1'))
+		.filter((label) => !checks[label]);
 }

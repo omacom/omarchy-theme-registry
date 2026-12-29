@@ -4,7 +4,8 @@ name: Submission
 # validated, gets a report comment, and — when green — a PR adding themes/<slug>.json.
 # Commenting `/recheck` on the issue re-runs everything. Issues already `published` are left alone.
 # An issue opened from the command line has the form's text but not its label (only maintainers can set
-# one there): it is known by its title and first heading, and `publish` adds the label.
+# one there): it is known by its title and first heading. The form's required boxes must be ticked in it
+# before `publish` adds the label or opens a PR.
 # A maintainer commenting `/accept-preview` re-runs it too, accepting the preview the validator
 # took for the wallpaper (PREVIEW_IS_WALLPAPER): the entry records which file was accepted.
 # `/reject-preview` is the opposite, for a preview that passed but does not show the theme in use:
@@ -76,6 +77,7 @@ jobs:
       issues: read # the submission, and the previews rejected on it before
     outputs:
       issue: ${{ steps.submission.outputs.issue }}
+      label: ${{ steps.submission.outputs.label }}
       submitter: ${{ steps.submission.outputs.submitter }}
       ok: ${{ steps.validate.outputs.ok }}
       slug: ${{ steps.validate.outputs.slug }}
@@ -117,6 +119,12 @@ jobs:
             exit 1
           fi
           jq -r '.body // ""' issue.json > body.md
+          # GitHub had the boxes ticked in an issue that has the form's label.
+          : > unticked.txt
+          if jq -e '[.labels[].name] | index("submission") == null' issue.json > /dev/null; then
+            node scripts/unticked.ts body.md > unticked.txt
+            if [ ! -s unticked.txt ]; then echo 'label=true' >> "$GITHUB_OUTPUT"; fi
+          fi
           {
             echo "issue=$ISSUE"
             echo "submitter=$(jq -r .user.login issue.json)"
@@ -145,7 +153,7 @@ jobs:
             reason=$(printf '%s' "$COMMENT_BODY" | head -n 1 | tr -d '\r' | sed -E 's#^/reject-preview[[:space:]]*##')
             if [ -n "$reason" ]; then say+=(--reject-reason "$reason"); fi
           fi
-          node scripts/submit.ts --issue-body-file body.md --issue "$ISSUE" --submitted-by "$SUBMITTER" --write --json "${say[@]}" > result.json
+          node scripts/submit.ts --issue-body-file body.md --issue "$ISSUE" --submitted-by "$SUBMITTER" --unticked "$(cat unticked.txt)" --write --json "${say[@]}" > result.json
           jq -r .markdown result.json > report.md
           jq -r '.pr_markdown // empty' result.json > pr-body.md
           {
@@ -191,7 +199,7 @@ jobs:
 
       # First, so a submission whose validation crashed has it too; the report matters more than the label.
       - name: Label as submission
-        if: "!contains(github.event.issue.labels.*.name, 'submission')"
+        if: needs.validate.outputs.label == 'true'
         continue-on-error: true
         run: gh issue edit "$ISSUE" --add-label submission
 

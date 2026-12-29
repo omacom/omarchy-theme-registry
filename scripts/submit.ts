@@ -50,6 +50,8 @@ const { values: args } = parseArgs({
 		'reject-reason': { type: 'string' },
 		// the submission's issue: previews rejected earlier are read from its comments
 		issue: { type: 'string' },
+		// required boxes the issue leaves unticked, one per line (scripts/unticked.ts)
+		unticked: { type: 'string' },
 		write: { type: 'boolean', default: false },
 		json: { type: 'boolean', default: false }
 	}
@@ -133,13 +135,17 @@ else if (!canon)
 		`\`${repoInput}\` is not a GitHub repository URL (https://github.com/<owner>/<repo>).`
 	);
 
+const unticked = args.unticked?.split('\n').filter(Boolean) ?? [];
+if (unticked.length)
+	fail('BOXES_NOT_TICKED', 'The submission does not confirm everything the form asks for.');
+
 const registry = await loadRegistry();
 /** the commit that was cloned and validated, when it got that far */
 let validatedSha: string | null = null;
 /** previews rejected on this submission before this run */
 let rejected: RejectedPreview[] = [];
 
-if (canon) {
+if (canon && !result.errors.length) {
 	result.repo = canon;
 	const meta = await gh.repo(canon);
 	if (!meta.missing && meta.movedTo) result.repo = meta.movedTo;
@@ -241,6 +247,7 @@ result.markdown = submissionComment({
 	sha: validatedSha,
 	ownerVerified: result.owner_verified,
 	errors: result.errors,
+	unticked,
 	report: result.report,
 	previewAccepted: Boolean(result.entry?.accepted_preview),
 	// this run's note, or the one left when the same file was rejected before

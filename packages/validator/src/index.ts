@@ -30,6 +30,7 @@ export {
 } from './validate.ts';
 export {
 	parseIssueForm,
+	uncheckedBoxes,
 	formSections,
 	ISSUE_FORM_FIELDS,
 	type IssueFormFields

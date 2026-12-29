@@ -225,6 +225,8 @@ export interface SubmissionCommentInput {
 	ownerVerified: boolean;
 	/** problems with the submission itself: no URL, already listed, repository missing… */
 	errors: Finding[];
+	/** boxes of the form the submission does not have ticked */
+	unticked?: string[];
 	report: ValidationReport | null;
 	previewAccepted: boolean;
 	/** the maintainer's note, when the preview was rejected (`PREVIEW_REJECTED`) */
@@ -374,7 +376,16 @@ export function submissionComment(input: SubmissionCommentInput): string {
 			lines.push(
 				report
 					? 'Fix these in the theme repository and push, then comment `/recheck` here to run validation again. There is no need to open a new submission.'
-					: 'Correct the repository URL by editing the submission above; validation runs again by itself.',
+					: 'Correct this by editing the submission above; validation runs again by itself.',
+				''
+			);
+		if (input.unticked?.length)
+			lines.push(
+				'Add these lines to the submission if they are true:',
+				'',
+				'```markdown',
+				...input.unticked.map((box) => `- [x] ${box}`),
+				'```',
 				''
 			);
 		if (errors.some((e) => e.code === 'PREVIEW_IS_WALLPAPER'))
