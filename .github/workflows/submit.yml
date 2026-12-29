@@ -189,6 +189,12 @@ jobs:
         with:
           token: ${{ secrets.SUBMIT_TOKEN || secrets.GITHUB_TOKEN }}
 
+      # First, so a submission whose validation crashed has it too; the report matters more than the label.
+      - name: Label as submission
+        if: "!contains(github.event.issue.labels.*.name, 'submission')"
+        continue-on-error: true
+        run: gh issue edit "$ISSUE" --add-label submission
+
       - name: Report a crash
         if: needs.validate.result == 'failure'
         env:
@@ -211,7 +217,6 @@ jobs:
 
       - name: Report on the issue
         run: |
-          gh issue edit "$ISSUE" --add-label submission
           {
             echo '<!-- omarchy-themes-submission -->'
             cat report.md
