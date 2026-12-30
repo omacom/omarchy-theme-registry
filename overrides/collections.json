@@ -50,5 +50,20 @@
 			"black-sand",
 			"hyper-mono"
 		]
+	},
+	{
+		"slug": "space",
+		"title": "Space Collection",
+		"description": "Saturn’s rings, the Cosmic Cliffs and a few ships that never flew.",
+		"themes": [
+			"deep-space",
+			"event-horizon",
+			"gargantua",
+			"starsend",
+			"webb-deep-space",
+			"discovery-one",
+			"saturn",
+			"atomic-pulp"
+		]
 	}
 ]
