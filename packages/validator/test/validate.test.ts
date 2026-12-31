@@ -364,6 +364,8 @@ cyan = "#689d6a"`,
 		expect(r.facts).toMatchObject({
 			palette_source: 'theme.toml',
 			mode: 'light',
+			modes: ['light', 'dark'],
+			pieces: ['fonts'],
 			colors: { background: '#ffffff' },
 			backgrounds: { count: 2 }
 		});

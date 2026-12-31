@@ -26,6 +26,7 @@ import {
 	CATALOG_SCHEMA_VERSION,
 	FEATURED_COLLECTION,
 	OMARCHY_MIN_VERSION,
+	THEME_TOML_MIN_VERSION,
 	type CatalogMinTheme,
 	type CatalogTheme as CatalogThemeT,
 	type Finding,
@@ -43,6 +44,7 @@ import {
 	settlePreviewVerdict,
 	REPO_META_CODES,
 	deriveTags,
+	isSupertheme,
 	renderDigest,
 	installedChanges,
 	listedCollections,
@@ -344,9 +346,16 @@ async function buildOne(entry: RegistryEntry): Promise<Outcome> {
 		description: meta.description,
 		license: meta.license,
 		mode: f.mode,
+		modes: f.modes,
 		hue: f.hue,
 		colors: f.colors,
 		generation: f.generation,
+		supertheme: isSupertheme(f),
+		pieces: f.pieces,
+		// with a colors.toml beside it, older versions still get its colors and wallpapers
+		...(f.palette_source === 'theme.toml' && !f.installed_files.includes('colors.toml')
+			? { omarchy_min: THEME_TOML_MIN_VERSION }
+			: {}),
 		ignored_on_install: f.ignored_on_install,
 		installed_files: f.installed_files,
 		backgrounds: f.backgrounds,
@@ -428,7 +437,9 @@ const min = CatalogMin.parse({
 		stars: t.stars,
 		added_at: t.added_at,
 		tags: t.tags,
-		has_video: t.backgrounds.has_video
+		has_video: t.backgrounds.has_video,
+		...(t.supertheme !== undefined ? { supertheme: t.supertheme } : {}),
+		...(t.omarchy_min ? { omarchy_min: t.omarchy_min } : {})
 	}))
 });
 
