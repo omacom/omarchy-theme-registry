@@ -17,6 +17,11 @@ describe('listedCollections', () => {
 		]);
 	});
 
+	it('publishes the curator', () => {
+		const [published] = listedCollections([{ ...winter, curator: 'OldJobobo' }], ['snow']);
+		expect(published?.curator).toBe('OldJobobo');
+	});
+
 	it('drops a collection with no listed theme', () => {
 		expect(listedCollections([winter], ['nord'])).toEqual([]);
 	});
@@ -33,6 +38,12 @@ describe('collections.json', () => {
 		const permanent = { slug: 'light', title: 'Let there be light', themes: ['snow'] };
 		expect(parse([permanent]).success).toBe(true);
 		expect(parse([{ ...permanent, home: true }]).success).toBe(true);
+	});
+
+	it('takes a GitHub login as the curator, and nothing else', () => {
+		expect(parse([{ ...winter, curator: 'OldJobobo' }]).success).toBe(true);
+		for (const curator of ['@OldJobobo', 'https://github.com/OldJobobo', 'Old Jobobo', ''])
+			expect(parse([{ ...winter, curator }]).success).toBe(false);
 	});
 
 	it('refuses half a window, and `home` on a dated collection', () => {
