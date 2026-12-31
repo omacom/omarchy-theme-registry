@@ -14,11 +14,13 @@ export const SLUG_RE = /^[a-z0-9_][a-z0-9._+-]*$/;
 export const BUILTIN_THEMES = [
 	'afterglow',
 	'anduril-bluechip',
+	'bound',
 	'catppuccin',
 	'catppuccin-latte',
 	'ethereal',
 	'everforest',
 	'flexoki-light',
+	'giants',
 	'gruvbox',
 	'hackerman',
 	'jade-horse',
@@ -246,6 +248,31 @@ export const HUES = [
 export const MODES = ['dark', 'light'] as const;
 
 export const GENERATIONS = ['native', 'hybrid', 'legacy'] as const;
+
+/**
+ * The parts of the desktop a theme can bring beyond colors and wallpapers, in the order they are
+ * shown. `bar` is the bar and the dock, `splash` the unlock and shutdown pictures. How each is told
+ * is in the validator's `pieces.ts`.
+ */
+export const PIECES = [
+	'windows',
+	'bar',
+	'desktop',
+	'lock',
+	'icons',
+	'cursors',
+	'fonts',
+	'screensaver',
+	'splash',
+	'sound'
+] as const;
+export type Piece = (typeof PIECES)[number];
+
+/** How many of `PIECES` a theme with a `theme.toml` needs to be marked as a supertheme. */
+export const SUPERTHEME_MIN_PIECES = 1;
+
+/** The first Omarchy that reads `theme.toml`; before it, a theme needs a `colors.toml`. */
+export const THEME_TOML_MIN_VERSION = '4.7.0';
 
 /** Hard caps enforced by the validator (errors). */
 export const LIMITS = {

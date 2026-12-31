@@ -35,6 +35,7 @@ import {
 	parseThemeToml,
 	type PaletteResult
 } from './palette.ts';
+import { themePieces } from './pieces.ts';
 import { SAMPLE_SIZE, matchWallpapers, type ImageSample } from './preview-match.ts';
 import { deriveSlug, isValidSlug } from './slug.ts';
 
@@ -608,11 +609,15 @@ export async function validateTheme(opts: ValidateOptions): Promise<ValidationRe
 		facts: {
 			slug: isValidSlug(slug) ? slug : null,
 			mode,
+			modes: [...new Set([mode, ...otherModes.map((p) => p.declaredMode)])].filter(
+				(m) => m !== null
+			),
 			hue,
 			colors: palette?.colors ?? null,
 			palette_source: paletteSource,
 			palette_complete: paletteComplete,
 			generation: palette ? generation : null,
+			pieces: themePieces(installed, paletteFile === 'theme.toml' ? paletteText : null),
 			ignored_on_install: ignored,
 			backgrounds: {
 				count: backgrounds.usable.length,

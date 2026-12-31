@@ -19,6 +19,7 @@ const report = (over: Partial<ValidationReport> = {}): ValidationReport => ({
 	facts: {
 		slug: 'dune',
 		mode: 'dark',
+		modes: ['dark'],
 		hue: 'orange',
 		colors: {
 			accent: '#e0af68',
@@ -34,6 +35,7 @@ const report = (over: Partial<ValidationReport> = {}): ValidationReport => ({
 		palette_source: 'colors.toml',
 		palette_complete: true,
 		generation: 'native',
+		pieces: [],
 		ignored_on_install: [],
 		backgrounds: { count: 2, has_video: false, total_bytes: 3 * 1024 * 1024 },
 		preview_path: 'preview.png',
@@ -150,6 +152,37 @@ describe('submissionPrBody', () => {
 		expect(body).toContain('a fork');
 		expect(body).toContain(`${RAW}/backgrounds/a%20%22b%22%20%3Cc%3E.png`);
 		expect(body).toContain('alt="backgrounds/a &quot;b&quot; &lt;c&gt;.png"');
+	});
+});
+
+describe('what a theme brings beyond colors', () => {
+	const facts = (over: Partial<ValidationReport['facts']>) =>
+		submissionComment({
+			ok: true,
+			name: 'Dune',
+			slug: 'dune',
+			derivedSlug: 'dune',
+			repo: 'https://github.com/artist/omarchy-dune-theme',
+			sha: SHA,
+			ownerVerified: true,
+			errors: [],
+			report: report({ facts: { ...report().facts, ...over } }),
+			previewAccepted: false
+		});
+
+	it('names a supertheme and its pieces, and both modes', () => {
+		const body = facts({
+			palette_source: 'theme.toml',
+			modes: ['light', 'dark'],
+			pieces: ['bar', 'icons']
+		});
+		expect(body).toContain('| **Supertheme** | bar, icons |');
+		expect(body).toContain('| **Mode** | light and dark |');
+	});
+
+	it('lists the pieces of other themes, and nothing for a theme with none', () => {
+		expect(facts({ pieces: ['icons'] })).toContain('| **Also brings** | icons |');
+		expect(facts({})).not.toMatch(/Supertheme|Also brings/);
 	});
 });
 

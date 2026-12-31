@@ -1,5 +1,6 @@
 import type { Finding, ValidationReport } from '@omarchy-themes/schema';
 import type { RepoMeta } from './github.ts';
+import { isSupertheme } from './pieces.ts';
 import { repoOwnerAndName } from './slug.ts';
 import { rejectionNote, type RejectedPreview } from './validate.ts';
 
@@ -28,6 +29,10 @@ export interface PrBodyInput {
 	/** a maintainer accepted the preview with `/accept-preview` */
 	previewAccepted: boolean;
 }
+
+/** What the theme brings beyond colors and wallpapers, as a table row; none for most themes. */
+const piecesRow = (f: ValidationReport['facts']): [string, string][] =>
+	f.pieces.length ? [[isSupertheme(f) ? 'Supertheme' : 'Also brings', f.pieces.join(', ')]] : [];
 
 /** How many wallpapers are shown; a theme can ship dozens. */
 const MAX_WALLPAPERS = 12;
@@ -122,7 +127,7 @@ export function submissionPrBody(input: PrBodyInput): string {
 			})
 			.join(' ');
 	const rows: [string, string][] = [
-		['Mode', f.mode ?? '?'],
+		['Mode', f.modes.join(' and ') || '?'],
 		['Hue', f.hue ?? '?'],
 		[
 			'Colors',
@@ -135,6 +140,7 @@ export function submissionPrBody(input: PrBodyInput): string {
 			'Palette',
 			`${f.generation ?? '?'}, from ${f.palette_source ?? 'nothing'}${f.palette_complete ? '' : ' (some optional colors missing)'}`
 		],
+		...piecesRow(f),
 		[
 			'Wallpapers',
 			`${f.backgrounds.count} · ${mb(f.backgrounds.total_bytes)}${f.backgrounds.has_video ? ' · includes video' : ''}`
@@ -417,7 +423,7 @@ export function submissionComment(input: SubmissionCommentInput): string {
 		...(input.slug
 			? [['Install', `\`omarchy theme install ${input.slug}\`${taken}`] as [string, string]]
 			: []),
-		['Mode', f.mode ?? 'not detected'],
+		['Mode', f.modes.join(' and ') || 'not detected'],
 		['Hue', f.hue ?? 'not detected'],
 		['Colors', colors.length ? colors.join(' · ') : 'no palette found'],
 		[
@@ -426,6 +432,7 @@ export function submissionComment(input: SubmissionCommentInput): string {
 				? `${f.generation ?? '?'}, from ${f.palette_source}${f.palette_complete ? '' : ' (some optional colors missing)'}`
 				: 'none'
 		],
+		...piecesRow(f),
 		[
 			'Wallpapers',
 			`${f.backgrounds.count} · ${mb(f.backgrounds.total_bytes)}${f.backgrounds.has_video ? ' · includes video' : ''}`

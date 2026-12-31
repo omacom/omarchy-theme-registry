@@ -5,6 +5,7 @@ import {
 	HUES,
 	MODES,
 	PALETTE_KEYS,
+	PIECES,
 	SLUG_RE,
 	TAG_RE,
 	MAX_TAGS
@@ -30,6 +31,7 @@ export const GithubLogin = z.string().regex(/^[A-Za-z0-9-]{1,39}$/);
 export const Mode = z.enum(MODES);
 export const Hue = z.enum(HUES);
 export const Generation = z.enum(GENERATIONS);
+export const PieceName = z.enum(PIECES);
 
 /**
  * `themes/<slug>.json` — what a human (or the submission bot) writes. Tiny on purpose:
@@ -141,10 +143,18 @@ export const CatalogTheme = z.strictObject({
 	author: z.strictObject({ login: GithubLogin, url: z.url() }),
 	description: z.string().nullable(),
 	license: z.string().nullable().describe('SPDX id from GitHub, or null'),
-	mode: Mode,
+	mode: Mode.describe('the mode it starts in'),
+	/** Every mode it has, the one it starts in first. Absent on entries from before the field. */
+	modes: z.array(Mode).min(1).optional(),
 	hue: Hue,
 	colors: Palette,
 	generation: Generation,
+	/** A `theme.toml` with at least `SUPERTHEME_MIN_PIECES` of `pieces`. */
+	supertheme: z.boolean().optional(),
+	/** What it brings beyond colors and wallpapers; a theme that is no supertheme can have some. */
+	pieces: z.array(PieceName).optional(),
+	/** The oldest Omarchy it works on, when that is newer than the catalog's own `omarchy_min`. */
+	omarchy_min: z.string().optional(),
 	ignored_on_install: z.array(z.string()),
 	installed_files: z.array(z.string()).describe('what `omarchy theme install <name>` checks out'),
 	backgrounds: z.strictObject({
@@ -199,7 +209,9 @@ export const CatalogMinTheme = CatalogTheme.pick({
 	stars: z.int().nonnegative().optional(),
 	added_at: isoDate.optional(),
 	tags: z.array(z.string()).optional(),
-	has_video: z.boolean().optional()
+	has_video: z.boolean().optional(),
+	supertheme: z.boolean().optional(),
+	omarchy_min: z.string().optional()
 });
 export type CatalogMinTheme = z.infer<typeof CatalogMinTheme>;
 
@@ -233,11 +245,14 @@ export const ValidationReport = z.strictObject({
 	facts: z.strictObject({
 		slug: Slug.nullable(),
 		mode: Mode.nullable(),
+		/** every mode the theme has, the one it starts in first */
+		modes: z.array(Mode),
 		hue: Hue.nullable(),
 		colors: Palette.nullable(),
 		palette_source: z.enum(['theme.toml', 'colors.toml', 'alacritty.toml']).nullable(),
 		palette_complete: z.boolean(),
 		generation: Generation.nullable(),
+		pieces: z.array(PieceName),
 		ignored_on_install: z.array(z.string()),
 		backgrounds: z.strictObject({
 			count: z.int().nonnegative(),

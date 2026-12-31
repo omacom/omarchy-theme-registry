@@ -108,11 +108,13 @@ for (const { repo, slug } of repos) {
 			facts: {
 				slug: null,
 				mode: null,
+				modes: [],
 				hue: null,
 				colors: null,
 				palette_source: null,
 				palette_complete: false,
 				generation: null,
+				pieces: [],
 				ignored_on_install: [],
 				backgrounds: { count: 0, has_video: false, total_bytes: 0 },
 				preview_path: null,

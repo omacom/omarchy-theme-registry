@@ -28,6 +28,15 @@ A `theme.toml` holds a whole theme, light and dark included, and Omarchy then ig
 
 The report also lists what `omarchy theme install <name>` puts on a machine, which is only the kinds of file a theme is made of: `*.toml`, `light.mode`, pictures, videos, sounds, fonts, `*.frag` shaders, `*.txt`, and your LICENSE and README (lowercase extensions). An `alacritty.toml` is only downloaded for a theme with no `theme.toml` or `colors.toml`, to get its colors. Omarchy uses the wallpapers directly in `backgrounds/`, with their intro and loop videos in `backgrounds/intros/` and `backgrounds/loops/`. It generates every app's colours (btop, Chromium, Helix and the rest) from your palette, the boot splash and login screen included (optionally `splash_background`, `splash_foreground`, `splash_accent`, `splash_error`), and icon sets (`icons.theme`) are chosen separately. Anything else, such as scripts, plugins and configs for other apps, stays in your repository and never reaches a user's machine.
 
+### Superthemes
+
+A supertheme changes the desktop beyond colors and wallpapers. The marketplace marks a theme as one by itself, with nothing to fill in, when it has a `theme.toml` and at least one of these pieces:
+
+- arranged in `theme.toml`: titlebars or window frames (`[windows]`), the bar or dock (`[bar]`, `[dock]`), desktop icons or widgets (`[desktop]`), the lock screen (`[lock]`)
+- shipped as files: `icons/`, `cursors/`, `fonts/`, `screensaver/`, `splash/`, or a `startup.mp3`, `.ogg` or `.wav`
+
+Naming one of Omarchy's own icon or cursor sets doesn't count. Omarchy reads `theme.toml` from v4.7. A theme with no `colors.toml` beside it is listed as needing that version.
+
 ### What shows up on the theme page
 
 Everything comes from your repository, so keep it tidy there:
