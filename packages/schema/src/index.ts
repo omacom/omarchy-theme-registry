@@ -68,12 +68,14 @@ export const FEATURED_COLLECTION = 'featured';
  * site puts it on the home page between those days (both included) every year, and a window may
  * run over New Year (`12-01` to `01-05`). Without them it is permanent, and `home` says whether it
  * takes turns on the home page too. Every collection has its own page on the site all year.
+ * `curator` is the GitHub account of whoever put it together, for one suggested by someone else.
  */
 export const Collection = z
 	.strictObject({
 		slug: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'lowercase words joined by hyphens'),
 		title: z.string().trim().min(1).max(40),
 		description: z.string().trim().min(1).max(160).optional(),
+		curator: GithubLogin.optional(),
 		from: MonthDay.optional(),
 		until: MonthDay.optional(),
 		home: z.boolean().optional(),

@@ -55,6 +55,7 @@ The curators' collections: an array, each a hand-picked list of themes in the or
 	{
 		"slug": "let-there-be-light",
 		"title": "Let there be light",
+		"curator": "some-github-login",
 		"themes": ["harbor", "mapquest"]
 	}
 ]
@@ -65,7 +66,7 @@ Every collection is listed on the site's Collections page and has its own page (
 - **Seasonal** (`from` and `until`, both `MM-DD`, both days included): on the home page inside that window, every year. A window may run over New Year.
 - **Permanent** (no dates): on the home page only with `"home": true`.
 
-`slug` is the page address (lowercase words joined by hyphens) and `description` is optional. A theme that is not in the catalog is left out of the published collection, and a collection with no themes left is not published.
+`slug` is the page address (lowercase words joined by hyphens) and `description` is optional. `curator` is optional too: the GitHub login (no `@`, not a URL) of the person who put the collection together, for one suggested by someone else. The site credits them on the collection; without it, nobody is named. A theme that is not in the catalog is left out of the published collection, and a collection with no themes left is not published.
 
 The collection with the slug `featured` is the featured themes: each theme in it gets `"featured": true` in the catalog.
 
