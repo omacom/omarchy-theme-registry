@@ -20,7 +20,6 @@ export const BUILTIN_THEMES = [
 	'ethereal',
 	'everforest',
 	'flexoki-light',
-	'giants',
 	'gruvbox',
 	'hackerman',
 	'jade-horse',
